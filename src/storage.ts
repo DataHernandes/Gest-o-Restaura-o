@@ -619,8 +619,11 @@ export function useStorage() {
   );
 
   const closeShiftFn = useCallback(
-    (countedCashCents: number, closingNotes: string, expectedCashOverride?: number) => {
-      if (!currentShift || !Number.isFinite(countedCashCents) || countedCashCents < 0) return;
+    (countedCashCents: number, closingNotes: string, expectedCashOverride?: number): boolean => {
+      if (!currentShift || !Number.isFinite(countedCashCents) || countedCashCents < 0) {
+        return false;
+      }
+
       const now = new Date().toISOString();
       const reconciliation = calculateShiftReconciliation(currentShift, orders, orderHistory);
       const expected =
@@ -647,14 +650,20 @@ export function useStorage() {
         varianceCents: variance,
         varianceNote: closingNotes || currentShift.varianceNote,
       };
-      setShiftsState((prev) => {
-        const next = prev.map((s) => (s.id === currentShift.id ? updatedShift : s));
-        writeKey(STORAGE_KEYS.SHIFTS, JSON.stringify(next));
-        return next;
-      });
+
+      const nextShifts = shifts.map((shift) =>
+        shift.id === currentShift.id ? updatedShift : shift
+      );
+      if (!nextShifts.some((shift) => shift.id === currentShift.id)) return false;
+
+      // Persist before updating React state. Never show a successful close when storage failed.
+      if (!writeKey(STORAGE_KEYS.SHIFTS, JSON.stringify(nextShifts))) return false;
+
+      setShiftsState(nextShifts);
       refreshStorageBytes();
+      return true;
     },
-    [currentShift, orders, orderHistory, refreshStorageBytes]
+    [currentShift, orders, orderHistory, shifts, refreshStorageBytes]
   );
 
   const addCashMovementFn = useCallback(
