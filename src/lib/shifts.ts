@@ -41,7 +41,8 @@ export function calculateShiftReconciliation(
       else cardSalesCents += payment.amountCents;
     }
 
-    for (const refund of order.refunds ?? []) {
+    const orderRefunds = order.refunds ?? [];
+    for (const refund of orderRefunds) {
       const belongsToShift =
         refund.shiftId === shift.id ||
         (refund.shiftId === null && order.shiftId === shift.id);
@@ -50,6 +51,18 @@ export function calculateShiftReconciliation(
       totalRefundsCents += refund.amountCents;
       if (refund.method === 'cash') cashRefundsCents += refund.amountCents;
     }
+
+    // Legacy orders may only contain the refunded aggregate, without refund rows.
+    if (orderRefunds.length === 0 && order.shiftId === shift.id) {
+      totalRefundsCents += order.refundedAmountCents;
+    }
+  }
+
+  // Preserve the legacy cash-refund aggregate when older data has no refund details.
+  if (cashRefundsCents === 0 && !orders.some((order) =>
+    (order.refunds ?? []).some((refund) => refund.shiftId === shift.id || (refund.shiftId === null && order.shiftId === shift.id))
+  )) {
+    cashRefundsCents = shift.cashRefundsCents;
   }
 
   const movements =
