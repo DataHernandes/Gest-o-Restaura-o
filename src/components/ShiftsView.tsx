@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Shift, Operator, Order, CashMovement } from '../types';
 import { formatCents, formatDateTime, formatTime } from '../storage';
+import { calculateShiftReconciliation } from '../lib/shifts';
 import { 
   Clock, 
   DollarSign, 
@@ -55,54 +56,13 @@ export function ShiftsView({
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
 
   // Real-time calculations for active shift
-  const shiftMetrics = useMemo(() => {
-    if (!currentShift || currentShift.status !== 'open') return null;
-
-    // Shift orders
-    const shiftOrders = orders.filter((o) => o.shiftId === currentShift.id);
-
-    let cashSalesCents = 0;
-    let cardSalesCents = 0;
-    let totalDiscountCents = 0;
-    let totalTaxCents = 0;
-    let totalRefundsCents = 0;
-
-    for (const ord of shiftOrders) {
-      totalDiscountCents += ord.discountCents;
-      totalTaxCents += ord.taxCents;
-      totalRefundsCents += ord.refundedAmountCents;
-
-      for (const p of ord.payments) {
-        if (p.method === 'cash') cashSalesCents += p.amountCents;
-        else cardSalesCents += p.amountCents;
-      }
-    }
-
-    // Cash movements
-    let paidInCents = 0;
-    let paidOutCents = 0;
-    const movementsList = currentShift.cashMovements || currentShift.movements || [];
-    for (const m of movementsList) {
-      if (m.type === 'paid_in') paidInCents += m.amountCents;
-      else paidOutCents += m.amountCents;
-    }
-
-    const expectedDrawerCashCents =
-      currentShift.openingFloatCents + cashSalesCents + paidInCents - paidOutCents;
-
-    return {
-      orderCount: shiftOrders.length,
-      cashSalesCents,
-      cardSalesCents,
-      totalSalesCents: cashSalesCents + cardSalesCents,
-      totalDiscountCents,
-      totalTaxCents,
-      totalRefundsCents,
-      paidInCents,
-      paidOutCents,
-      expectedDrawerCashCents,
-    };
-  }, [currentShift, orders]);
+  const shiftMetrics = useMemo(
+    () =>
+      currentShift && currentShift.status === 'open'
+        ? calculateShiftReconciliation(currentShift, orders)
+        : null,
+    [currentShift, orders]
+  );
 
   // Handle Open Shift
   const handleConfirmOpenShift = () => {
