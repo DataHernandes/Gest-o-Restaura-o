@@ -21,20 +21,31 @@ export interface ShiftReconciliation {
  */
 export function calculateShiftReconciliation(
   shift: Shift,
-  orders: Order[]
+  orders: Order[],
+  historicalOrders: Order[] = []
 ): ShiftReconciliation {
-  const shiftOrders = orders.filter((order) => order.shiftId === shift.id);
+  const uniqueOrders = new Map<string, Order>();
+  for (const order of [...orders, ...historicalOrders]) {
+    uniqueOrders.set(order.id, order);
+  }
+  const allOrders = Array.from(uniqueOrders.values());
+  const shiftOrders = allOrders.filter(
+    (order) =>
+      order.shiftId === shift.id ||
+      (order.payments ?? []).some((payment) => payment.shiftId === shift.id) ||
+      (order.refunds ?? []).some((refund) => refund.shiftId === shift.id)
+  );
 
   let cashSalesCents = 0;
   let cardSalesCents = 0;
   let totalRefundsCents = 0;
   let cashRefundsCents = 0;
 
-  for (const order of orders) {
+  for (const order of allOrders) {
     for (const payment of order.payments ?? []) {
       const belongsToShift =
         payment.shiftId === shift.id ||
-        (payment.shiftId === null && order.shiftId === shift.id);
+        (payment.shiftId == null && order.shiftId === shift.id);
       if (!belongsToShift) continue;
 
       if (payment.method === 'cash') cashSalesCents += payment.amountCents;
@@ -45,7 +56,7 @@ export function calculateShiftReconciliation(
     for (const refund of orderRefunds) {
       const belongsToShift =
         refund.shiftId === shift.id ||
-        (refund.shiftId === null && order.shiftId === shift.id);
+        (refund.shiftId == null && order.shiftId === shift.id);
       if (!belongsToShift) continue;
 
       totalRefundsCents += refund.amountCents;
@@ -59,7 +70,7 @@ export function calculateShiftReconciliation(
   }
 
   // Preserve the legacy cash-refund aggregate when older data has no refund details.
-  if (cashRefundsCents === 0 && !orders.some((order) =>
+  if (cashRefundsCents === 0 && !allOrders.some((order) =>
     (order.refunds ?? []).some((refund) => refund.shiftId === shift.id || (refund.shiftId === null && order.shiftId === shift.id))
   )) {
     cashRefundsCents = shift.cashRefundsCents;
