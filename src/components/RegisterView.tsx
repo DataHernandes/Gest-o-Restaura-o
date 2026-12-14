@@ -605,6 +605,7 @@ export function RegisterView({
 
     recalcAndUpdate({
       ...currentOrder,
+      shiftId: currentOrder.shiftId ?? currentShift?.id ?? null,
       payments: updatedPayments,
       timeline: [
         ...currentOrder.timeline,
