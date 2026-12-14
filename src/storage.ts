@@ -620,9 +620,9 @@ export function useStorage() {
 
   const closeShiftFn = useCallback(
     (countedCashCents: number, closingNotes: string, expectedCashOverride?: number) => {
-      if (!currentShift) return;
+      if (!currentShift || !Number.isFinite(countedCashCents) || countedCashCents < 0) return;
       const now = new Date().toISOString();
-      const reconciliation = calculateShiftReconciliation(currentShift, orders);
+      const reconciliation = calculateShiftReconciliation(currentShift, orders, orderHistory);
       const expected =
         expectedCashOverride !== undefined
           ? expectedCashOverride
@@ -654,7 +654,7 @@ export function useStorage() {
       });
       refreshStorageBytes();
     },
-    [currentShift, orders, refreshStorageBytes]
+    [currentShift, orders, orderHistory, refreshStorageBytes]
   );
 
   const addCashMovementFn = useCallback(
