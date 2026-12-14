@@ -215,6 +215,10 @@ export function OrdersView({
 
   const handleConfirmRefund = () => {
     if (!selectedOrder) return;
+    if (!currentShift || currentShift.status !== 'open') {
+      onShowToast('Open a shift before recording a refund.', 'error');
+      return;
+    }
     const remainingRefundableCents = selectedOrder.amountPaidCents - selectedOrder.refundedAmountCents;
     const parsedAmountCents = Math.round(parseFloat(refundAmountInput || '0') * 100);
 
@@ -240,7 +244,7 @@ export function OrdersView({
     const refundRec: RefundRecord = {
       id: `ref-${Date.now()}`,
       timestamp: now,
-      shiftId: currentShift?.id || null,
+      shiftId: currentShift.id,
       amountCents: parsedAmountCents,
       method: refundMethod,
       reason: refundReason.trim(),
