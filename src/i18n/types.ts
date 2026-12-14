@@ -5,7 +5,7 @@ export const LANGUAGE_STORAGE_KEY = 'counter_pos_lang_v2';
 export const LOCALE_MAP: Record<Language, string> = {
   en: 'en-US',
   es: 'es-ES',
-  pt: 'pt-BR',
+  pt: 'pt-PT',
 };
 
 export interface LanguageOption {
