@@ -79,7 +79,7 @@ export function ZReportModal({
     <Modal open={open} onClose={onClose} titleId="zreport-modal-title" maxWidthClass="max-w-[440px]">
       <div className="p-4 border-b border-[#DEDFD8] flex items-center justify-between gap-2 no-print">
         <h2 id="zreport-modal-title" className="font-serif font-semibold text-[20px] text-[#282824]">
-          Z-report
+          Daily sales summary
         </h2>
         <div className="flex items-center gap-1.5">
           <button
@@ -88,7 +88,7 @@ export function ZReportModal({
             className="h-11 px-3.5 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5"
           >
             <Printer className="w-4 h-4" />
-            <span>Print Z-report</span>
+            <span>Print Daily sales summary</span>
           </button>
           <button
             type="button"
