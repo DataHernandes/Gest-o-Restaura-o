@@ -23,14 +23,14 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
         <div className="text-[12px] text-[#63635D]">{settings.address}</div>
         <div className="text-[12px] text-[#63635D]">{settings.phone}</div>
         <div className="pt-2 font-bold text-[12px] tracking-[0.12em] uppercase text-[#282824]">
-          Z-REPORT · END OF DAY
+          DAILY SALES SUMMARY · NON-FISCAL
         </div>
         <div className="text-[12px] text-[#63635D]">Business date: {data.dateLabel}</div>
         {!compact && (
           <>
             <div className="text-[12px] text-[#63635D]">Printed: {nowStr}</div>
             <div className="text-[12px] text-[#63635D]">
-              Register: Counter 01 · Report #{data.zNumber}
+              Internal management summary · Not a fiscal document
             </div>
           </>
         )}
@@ -97,7 +97,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
       {/* 3. Tenders */}
       <div className="space-y-1 pb-3 border-b border-dashed border-[#DEDFD8]">
         <div className="flex justify-between">
-          <span className="text-[#63635D]">Card (demo): {r.cardPaymentsCount}</span>
+          <span className="text-[#63635D]">Simulated card: {r.cardPaymentsCount}</span>
           <span>{formatCents(r.cardPaymentsCents)}</span>
         </div>
         {r.cardTipsCents > 0 && (
