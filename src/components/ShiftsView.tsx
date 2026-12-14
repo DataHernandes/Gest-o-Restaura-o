@@ -24,7 +24,7 @@ interface ShiftsViewProps {
   orders: Order[];
   orderHistory: Order[];
   onOpenShift: (openingFloatCents: number, notes: string) => void;
-  onCloseShift: (countedCashCents: number, closingNotes: string) => void;
+  onCloseShift: (countedCashCents: number, closingNotes: string) => boolean;
   onAddCashMovement: (type: 'paid_in' | 'paid_out', amountCents: number, reason: string) => void;
   onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
 }
@@ -93,7 +93,11 @@ export function ShiftsView({
       return;
     }
 
-    onCloseShift(parsedCounted, closingNotes.trim());
+    const saved = onCloseShift(parsedCounted, closingNotes.trim());
+    if (!saved) {
+      onShowToast('Shift could not be saved. The shift remains open. Please retry.', 'error');
+      return;
+    }
     setIsCloseShiftModalOpen(false);
     onShowToast('Shift closed and reconciled', 'success');
   };
