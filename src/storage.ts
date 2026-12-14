@@ -18,6 +18,7 @@ import {
 import { buildSeed, normalizeDishImageUrl } from './demoData';
 import { formatCents, recalculateOrderTotals } from './lib/totals';
 import { Language, LOCALE_MAP } from './i18n/types';
+import { calculateShiftReconciliation } from './lib/shifts';
 
 export { formatCents, recalculateOrderTotals };
 
@@ -621,17 +622,28 @@ export function useStorage() {
     (countedCashCents: number, closingNotes: string, expectedCashOverride?: number) => {
       if (!currentShift) return;
       const now = new Date().toISOString();
+      const reconciliation = calculateShiftReconciliation(currentShift, orders);
       const expected =
         expectedCashOverride !== undefined
           ? expectedCashOverride
-          : currentShift.expectedCashCents;
+          : reconciliation.expectedDrawerCashCents;
       const variance = countedCashCents - expected;
       const updatedShift: Shift = {
         ...currentShift,
         status: 'closed',
         closedAt: now,
+        cashSalesCents: reconciliation.cashSalesCents,
+        cashRefundsCents: reconciliation.cashRefundsCents,
+        cardSalesCents: reconciliation.cardSalesCents,
+        totalSalesCents: reconciliation.totalSalesCents,
+        totalTaxCents: reconciliation.totalTaxCents,
+        totalDiscountCents: reconciliation.totalDiscountCents,
+        totalRefundsCents: reconciliation.totalRefundsCents,
+        paidInCents: reconciliation.paidInCents,
+        paidOutCents: reconciliation.paidOutCents,
         expectedCashCents: expected,
         countedCashCents,
+        closingCountedCashCents: countedCashCents,
         varianceCents: variance,
         varianceNote: closingNotes || currentShift.varianceNote,
       };
@@ -642,7 +654,7 @@ export function useStorage() {
       });
       refreshStorageBytes();
     },
-    [currentShift, refreshStorageBytes]
+    [currentShift, orders, refreshStorageBytes]
   );
 
   const addCashMovementFn = useCallback(
