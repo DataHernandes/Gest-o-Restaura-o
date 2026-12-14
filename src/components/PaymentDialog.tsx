@@ -128,6 +128,10 @@ export function PaymentDialog({
   // Single Card Demo Payment
   const handleProcessCardDemo = () => {
     setErrorMessage(null);
+    if (!isShiftOpen) {
+      setErrorMessage(t('payDialog.noShiftWarn'));
+      return;
+    }
     const payment: PaymentRecord = {
       id: `pay-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -146,6 +150,10 @@ export function PaymentDialog({
   // Add Split Payment slice
   const handleAddSplitPayment = () => {
     setErrorMessage(null);
+    if (!isShiftOpen) {
+      setErrorMessage(t('payDialog.noShiftWarn'));
+      return;
+    }
     const parsedAmount = Math.round(parseFloat(splitAmountInput || '0') * 100);
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
       setErrorMessage(t('payDialog.errInvalidAmount'));
@@ -154,11 +162,6 @@ export function PaymentDialog({
 
     if (parsedAmount > currentRemainingCents) {
       setErrorMessage(t('payDialog.errSplitExceeds', { amount: formatCents(currentRemainingCents) }));
-      return;
-    }
-
-    if (splitMethod === 'cash' && !isShiftOpen) {
-      setErrorMessage(t('payDialog.errSplitCashBlocked'));
       return;
     }
 
