@@ -71,7 +71,7 @@ export function calculateShiftReconciliation(
 
   // Preserve the legacy cash-refund aggregate when older data has no refund details.
   if (cashRefundsCents === 0 && !allOrders.some((order) =>
-    (order.refunds ?? []).some((refund) => refund.shiftId === shift.id || (refund.shiftId === null && order.shiftId === shift.id))
+    (order.refunds ?? []).some((refund) => refund.shiftId === shift.id || (refund.shiftId == null && order.shiftId === shift.id))
   )) {
     cashRefundsCents = shift.cashRefundsCents;
   }
