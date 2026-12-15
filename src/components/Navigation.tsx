@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ActiveNav, Operator, Shift } from '../types';
 import { useNow } from '../hooks/useNow';
-import { formatClock } from '../lib/time';
+import { formatClock, formatDateFull } from '../lib/time';
+import { canAccessNav, requiresPinToSwitchOperator } from '../lib/permissions';
 import { useI18n } from '../i18n/I18nContext';
 import { translateRole } from '../i18n/core';
 import { TranslationKey } from '../i18n/locales/en';
@@ -15,6 +16,7 @@ import {
   ChevronDown,
   Clock,
   Grid2x2,
+  Lock,
   Menu as HamburgerIcon,
   ReceiptText,
   Settings as SettingsIcon,
@@ -91,17 +93,12 @@ export function Navigation({
   happyHourLive = false,
   children,
 }: NavigationProps) {
-  const { language, locale, t } = useI18n();
+  const { language, t } = useI18n();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [operatorDropdownOpen, setOperatorDropdownOpen] = useState(false);
   const now = useNow(30000);
 
-  const currentDateFormatted = now.toLocaleDateString(locale, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const currentDateFormatted = formatDateFull(now, language);
 
   const handleNavClick = (nav: ActiveNav) => {
     onSelectNav(nav);
@@ -152,8 +149,13 @@ export function Navigation({
     return null;
   };
 
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canAccessNav(activeOperator.role, item.id)),
+  })).filter((group) => group.items.length > 0);
+
   const renderNavItems = (isDrawer: boolean) =>
-    NAV_GROUPS.map((group, gIdx) => (
+    visibleGroups.map((group, gIdx) => (
       <div key={group.titleKey} className={gIdx > 0 ? 'mt-1' : ''}>
         {isDrawer ? (
           <div className="px-3 pt-4 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#63635D]">
@@ -332,31 +334,40 @@ export function Navigation({
                   </div>
                   {operators
                     .filter((o) => o.active)
-                    .map((op) => (
-                      <button
-                        key={op.id}
-                        type="button"
-                        onClick={() => {
-                          onSelectOperator(op.id);
-                          setOperatorDropdownOpen(false);
-                        }}
-                        className={`w-full min-h-[44px] px-3 py-2 text-left text-[13px] flex items-center gap-2.5 hover:bg-[#F7F6F3] ${
-                          op.id === activeOperator.id
-                            ? 'bg-[#EDF3E4]/60 text-[#3D580B] font-semibold'
-                            : 'text-[#282824]'
-                        }`}
-                      >
-                        <span className="w-6 h-6 rounded-full bg-[#282824] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                          {op.initials}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="truncate">{op.name}</div>
-                          <div className="text-[11px] text-[#63635D]">
-                            {translateRole(language, op.role)}
+                    .map((op) => {
+                      const needsPin = requiresPinToSwitchOperator(activeOperator, op);
+                      return (
+                        <button
+                          key={op.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectOperator(op.id);
+                            setOperatorDropdownOpen(false);
+                          }}
+                          className={`w-full min-h-[44px] px-3 py-2 text-left text-[13px] flex items-center gap-2.5 hover:bg-[#F7F6F3] ${
+                            op.id === activeOperator.id
+                              ? 'bg-[#EDF3E4]/60 text-[#3D580B] font-semibold'
+                              : 'text-[#282824]'
+                          }`}
+                        >
+                          <span className="w-6 h-6 rounded-full bg-[#282824] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {op.initials}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">{op.name}</div>
+                            <div className="text-[11px] text-[#63635D]">
+                              {translateRole(language, op.role)}
+                            </div>
                           </div>
-                        </div>
-                      </button>
-                    ))}
+                          {needsPin && (
+                            <Lock
+                              className="w-3.5 h-3.5 text-[#63635D] shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                 </div>
               </>
             )}

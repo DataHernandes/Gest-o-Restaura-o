@@ -9,20 +9,14 @@ import {
 } from '../types';
 import { Language } from '../i18n/types';
 import { t } from '../i18n/core';
+import { formatCurrencyCents, formatCurrencyWhole } from './currency';
 
 export function formatCents(cents: number): string {
-  const isNegative = cents < 0;
-  const absDollars = Math.abs(Math.round(cents)) / 100;
-  const formatted = `$${absDollars.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-  return isNegative ? `-${formatted}` : formatted;
+  return formatCurrencyCents(cents);
 }
 
 export function formatDollarsWhole(cents: number): string {
-  const roundedDollars = Math.round(cents / 100);
-  return `$${roundedDollars.toLocaleString('en-US')}`;
+  return formatCurrencyWhole(cents);
 }
 
 export function computeLineDiscountCents(line: OrderLine): number {

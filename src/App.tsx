@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActiveNav,
   Customer,
   MenuItem,
+  Operator,
   Order,
   OrderLine,
   Route,
@@ -12,9 +13,17 @@ import { registerQuotaErrorHandler, useStorage } from './storage';
 import { buildTickets } from './lib/kds';
 import { activeScheduledRules } from './lib/discounts';
 import { canSend, stockStatus } from './lib/stock';
+import { setActiveFormattingCurrency } from './lib/currency';
+import { setActiveTimezone } from './lib/time';
+import {
+  canAccessNav,
+  getDefaultNavForRole,
+  requiresPinToSwitchOperator,
+} from './lib/permissions';
 import { useNow } from './hooks/useNow';
 import { useI18n } from './i18n/I18nContext';
-import { translateNavTitle } from './i18n/core';
+import { translateNavTitle, translateRole } from './i18n/core';
+import { Lock } from 'lucide-react';
 import { Navigation } from './components/Navigation';
 import { RegisterView } from './components/RegisterView';
 import { OrdersView } from './components/OrdersView';
@@ -28,6 +37,7 @@ import { CustomersView } from './components/CustomersView';
 import { ShiftsView } from './components/ShiftsView';
 import { SettingsView } from './components/SettingsView';
 import { ReceiptModal } from './components/ReceiptModal';
+import { ManagerPinDialog } from './components/ManagerPinDialog';
 import { Toast, ToastMessage } from './components/Toast';
 
 const Landing = lazy(() =>
@@ -118,6 +128,7 @@ export function App() {
     applyStockChanges,
     bumpLines,
     unbumpLines,
+    updateOrderLineNotes,
     exportCSV,
     resetAllData,
   } = useStorage();
@@ -138,7 +149,13 @@ export function App() {
   });
 
   const { language, t } = useI18n();
+
+  // Keep formatting currency, language locale, and timezone synchronized across all modules
+  setActiveFormattingCurrency(settings.currency, language);
+  setActiveTimezone(settings.timezone);
+
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
+  const [pendingSwitchManager, setPendingSwitchManager] = useState<Operator | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const showToast = (
@@ -419,10 +436,20 @@ export function App() {
     }
   };
 
-  const activeTicketsCount = useMemo(
-    () => buildTickets(orders, menuItems).activeTickets.length,
+  const kdsTicketSets = useMemo(
+    () => buildTickets(orders, menuItems),
     [orders, menuItems]
   );
+
+  const announcedKdsTicketIdsRef = useRef<Set<string> | null>(null);
+  if (announcedKdsTicketIdsRef.current === null) {
+    announcedKdsTicketIdsRef.current = new Set([
+      ...kdsTicketSets.activeTickets.map((t) => t.id),
+      ...kdsTicketSets.recallTickets.map((t) => t.id),
+    ]);
+  }
+
+  const activeTicketsCount = kdsTicketSets.activeTickets.length;
 
   const openOrdersCount = useMemo(
     () =>
@@ -469,6 +496,25 @@ export function App() {
     );
   }
 
+  const handleRequestSelectOperator = (opId: string) => {
+    const target = operators.find((o) => o.id === opId);
+    if (!target || target.id === activeOperator.id) return;
+    if (requiresPinToSwitchOperator(activeOperator, target)) {
+      setPendingSwitchManager(target);
+      return;
+    }
+    setActiveOperatorId(target.id);
+    if (route.kind === 'app' && !canAccessNav(target.role, route.nav)) {
+      navigateTo(getDefaultNavForRole(target.role));
+    }
+  };
+
+  const hasNavAccess =
+    route.kind === 'app' ? canAccessNav(activeOperator.role, route.nav) : true;
+  const firstActiveManager = operators.find(
+    (op) => op.active && op.role === 'manager'
+  );
+
   return (
     <div className="min-h-screen flex bg-[#F7F6F3] text-[#282824] font-sans antialiased selection:bg-[#EDF3E4] selection:text-[#3D580B]">
       <Navigation
@@ -477,7 +523,7 @@ export function App() {
         restaurantName={settings.name}
         operators={operators}
         activeOperator={activeOperator}
-        onSelectOperator={(opId) => setActiveOperatorId(opId)}
+        onSelectOperator={handleRequestSelectOperator}
         currentShift={currentShift}
         openOrdersCount={openOrdersCount}
         activeTicketsCount={activeTicketsCount}
@@ -486,7 +532,45 @@ export function App() {
         happyHourLive={happyHourLive}
       >
         <div className="flex-1 flex flex-col h-[calc(100vh-56px)] overflow-hidden">
-          {route.nav === 'register' && (
+          {!hasNavAccess && (
+            <div className="flex-1 flex items-center justify-center p-6">
+              <div className="max-w-md w-full bg-white rounded-xl border border-[#DEDFD8] p-6 text-center flex flex-col items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-[#FDECEC] text-[#AD3030] flex items-center justify-center">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <h1 id="view-title" tabIndex={-1} className="font-serif font-semibold text-[22px] text-[#282824] focus:outline-none">
+                  {t('access.restrictedTitle')}
+                </h1>
+                <p className="text-[14px] text-[#63635D]">
+                  {t('access.restrictedBody', {
+                    name: activeOperator.name,
+                    role: translateRole(language, activeOperator.role),
+                    section: translateNavTitle(language, route.nav),
+                  })}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => navigateTo(getDefaultNavForRole(activeOperator.role))}
+                    className="h-11 px-4 rounded-lg bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609]"
+                  >
+                    {t('access.backToRegister')}
+                  </button>
+                  {firstActiveManager && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingSwitchManager(firstActiveManager)}
+                      className="h-11 px-4 rounded-lg border border-[#DEDFD8] bg-white text-[#282824] text-[14px] font-semibold hover:bg-[#F7F6F3]"
+                    >
+                      {t('access.switchManagerPrompt', { name: firstActiveManager.name })}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {hasNavAccess && route.nav === 'register' && (
             <RegisterView
               currentOrder={currentOrder}
               menuItems={menuItems}
@@ -509,7 +593,7 @@ export function App() {
             />
           )}
 
-          {route.nav === 'orders' && (
+          {hasNavAccess && route.nav === 'orders' && (
             <OrdersView
               orders={orders}
               operators={operators}
@@ -523,20 +607,23 @@ export function App() {
             />
           )}
 
-          {route.nav === 'kitchen' && (
+          {hasNavAccess && route.nav === 'kitchen' && (
             <KitchenView
               orders={orders}
               menuItems={menuItems}
               modifierGroups={modifierGroups}
               settings={settings}
+              announcedTicketIdsRef={announcedKdsTicketIdsRef}
+              onSaveSettings={saveSettings}
               onBumpLines={handleBumpLines}
               onUnbumpLines={unbumpLines}
+              onUpdateLineNotes={updateOrderLineNotes}
               onShowToast={showToast}
               onNavigateRegister={() => navigateTo('register')}
             />
           )}
 
-          {route.nav === 'tables' && (
+          {hasNavAccess && route.nav === 'tables' && (
             <TablesView
               tables={tables}
               orders={orders}
@@ -552,7 +639,7 @@ export function App() {
             />
           )}
 
-          {route.nav === 'reservations' && (
+          {hasNavAccess && route.nav === 'reservations' && (
             <ReservationsView
               reservations={reservations}
               waitlist={waitlist}
@@ -568,7 +655,7 @@ export function App() {
             />
           )}
 
-          {route.nav === 'menu' && (
+          {hasNavAccess && route.nav === 'menu' && (
             <MenuView
               menuItems={menuItems}
               categories={categories}
@@ -582,7 +669,7 @@ export function App() {
             />
           )}
 
-          {route.nav === 'inventory' && (
+          {hasNavAccess && route.nav === 'inventory' && (
             <InventoryView
               menuItems={menuItems}
               stockLog={stockLog}
@@ -592,7 +679,7 @@ export function App() {
             />
           )}
 
-          {route.nav === 'discounts' && (
+          {hasNavAccess && route.nav === 'discounts' && (
             <DiscountsView
               discountRules={discountRules}
               categories={categories}
@@ -607,7 +694,7 @@ export function App() {
             />
           )}
 
-          {route.nav === 'customers' && (
+          {hasNavAccess && route.nav === 'customers' && (
             <CustomersView
               customers={customers}
               orders={orders}
@@ -618,7 +705,7 @@ export function App() {
             />
           )}
 
-          {route.nav === 'reports' && (
+          {hasNavAccess && route.nav === 'reports' && (
             <Suspense fallback={null}>
               <ReportsView
                 orders={orders}
@@ -632,7 +719,7 @@ export function App() {
             </Suspense>
           )}
 
-          {route.nav === 'shifts' && (
+          {hasNavAccess && route.nav === 'shifts' && (
             <ShiftsView
               shifts={shifts}
               currentShift={currentShift}
@@ -643,11 +730,13 @@ export function App() {
               onAddCashMovement={(type, amount, reason) =>
                 addCashMovement(type, amount, reason)
               }
+              onOpenOrderInRegister={handleSelectOrderForRegister}
+              onViewOrders={() => navigateTo('orders')}
               onShowToast={showToast}
             />
           )}
 
-          {route.nav === 'settings' && (
+          {hasNavAccess && route.nav === 'settings' && (
             <SettingsView
               settings={settings}
               operators={operators}
@@ -657,6 +746,11 @@ export function App() {
               onExportCSV={(type) => exportCSV(type)}
               onResetDemoData={() => {
                 const seed = resetAllData();
+                const seedTickets = buildTickets(seed.orders, seed.menuItems);
+                announcedKdsTicketIdsRef.current = new Set([
+                  ...seedTickets.activeTickets.map((t) => t.id),
+                  ...seedTickets.recallTickets.map((t) => t.id),
+                ]);
                 const l6 = seed.orders.find((o) => o.id === seed.currentRegisterOrderId);
                 if (l6) setCurrentOrder(l6);
                 showToast(t('appToast.demoRestored'), 'success');
@@ -672,6 +766,24 @@ export function App() {
         order={receiptOrder}
         settings={settings}
         onClose={() => setReceiptOrder(null)}
+      />
+
+      <ManagerPinDialog
+        open={Boolean(pendingSwitchManager)}
+        actionSummary={
+          pendingSwitchManager
+            ? t('access.switchManagerPrompt', { name: pendingSwitchManager.name })
+            : ''
+        }
+        operators={operators}
+        targetOperator={pendingSwitchManager}
+        onApprove={() => {
+          if (pendingSwitchManager) {
+            setActiveOperatorId(pendingSwitchManager.id);
+          }
+          setPendingSwitchManager(null);
+        }}
+        onCancel={() => setPendingSwitchManager(null)}
       />
 
       <Toast toasts={toasts} onDismiss={removeToast} />

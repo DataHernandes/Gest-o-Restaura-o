@@ -1,6 +1,7 @@
 import {
   ActiveNav,
   DiscountRule,
+  KdsChimeTone,
   PaymentStatus,
   ReservationStatus,
   ServiceStatus,
@@ -146,14 +147,23 @@ export function translatePaymentStatus(lang: Language, status: PaymentStatus): s
   return t(lang, map[status]);
 }
 
-export function translateTableStatus(lang: Language, status: TableStatus): string {
-  const map: Record<TableStatus, TranslationKey> = {
+export function translateTableStatus(lang: Language, status: TableStatus | 'reserved'): string {
+  const map: Record<TableStatus | 'reserved', TranslationKey> = {
     available: 'tableStatus.available',
     seated: 'tableStatus.seated',
     needs_cleaning: 'tableStatus.needs_cleaning',
     reserved: 'tableStatus.reserved',
   };
   return t(lang, map[status]);
+}
+
+export function translateChimeTone(lang: Language, tone: KdsChimeTone): string {
+  const map: Record<KdsChimeTone, TranslationKey> = {
+    double: 'kitchen.tone.double',
+    bell: 'kitchen.tone.bell',
+    ding: 'kitchen.tone.ding',
+  };
+  return t(lang, map[tone]);
 }
 
 export function translateReservationStatus(lang: Language, status: ReservationStatus): string {
@@ -389,9 +399,125 @@ export function translateDiscountLabel(lang: Language, label: string): string {
 export function translateDiscountNote(lang: Language, note: string | null | undefined): string | null {
   if (!note) return null;
   if (lang === 'en') return note;
-  const match = /^Needs (\$[\d,.]+) before discounts$/.exec(note);
+  const match = /^Needs (\S+) before discounts$/.exec(note);
   if (match) {
     return t(lang, 'totals.needsBeforeDiscounts', { amount: match[1] });
   }
   return note;
 }
+
+const DIETARY_KEY_MAP: Record<string, TranslationKey> = {
+  gluten_free: 'dietary.gluten_free',
+  dairy_free: 'dietary.dairy_free',
+  vegan: 'dietary.vegan',
+  vegetarian: 'dietary.vegetarian',
+  nut_allergy: 'dietary.nut_allergy',
+  extra_spicy: 'dietary.extra_spicy',
+  mild: 'dietary.mild',
+  on_the_side: 'dietary.on_the_side',
+};
+
+export function translateDietaryTag(lang: Language, tag: string): string {
+  const key = DIETARY_KEY_MAP[tag];
+  return key ? t(lang, key) : tag;
+}
+
+const TIMEZONE_KEY_MAP: Record<string, TranslationKey> = {
+  'America/New_York': 'settings.tz.America/New_York',
+  'America/Chicago': 'settings.tz.America/Chicago',
+  'America/Denver': 'settings.tz.America/Denver',
+  'America/Los_Angeles': 'settings.tz.America/Los_Angeles',
+  'America/Sao_Paulo': 'settings.tz.America/Sao_Paulo',
+  'America/Mexico_City': 'settings.tz.America/Mexico_City',
+  'Europe/Madrid': 'settings.tz.Europe/Madrid',
+  'Europe/London': 'settings.tz.Europe/London',
+  UTC: 'settings.tz.UTC',
+};
+
+export function translateTimezoneLabel(lang: Language, tz: string): string {
+  const normalized = tz.trim().split(/\s+/)[0] || tz;
+  const key = TIMEZONE_KEY_MAP[normalized];
+  return key ? t(lang, key) : tz;
+}
+
+const CURRENCY_KEY_MAP: Record<string, TranslationKey> = {
+  USD: 'settings.currencyOptionUSD',
+  BRL: 'settings.currencyOptionBRL',
+  EUR: 'settings.currencyOptionEUR',
+  GBP: 'settings.currencyOptionGBP',
+  MXN: 'settings.currencyOptionMXN',
+  CAD: 'settings.currencyOptionCAD',
+};
+
+export function translateCurrencyLabel(lang: Language, code: string): string {
+  const key = CURRENCY_KEY_MAP[code.trim().toUpperCase()];
+  return key ? t(lang, key) : code;
+}
+
+const MOD_GROUP_TRANSLATIONS: Record<string, Record<Language, string>> = {
+  'Steak Temperature': {
+    en: 'Steak Temperature',
+    es: 'Término de la carne',
+    pt: 'Ponto da carne',
+  },
+  'Salad Dressing': {
+    en: 'Salad Dressing',
+    es: 'Aderezo de ensalada',
+    pt: 'Molho da salada',
+  },
+  'Bread Choice': {
+    en: 'Bread Choice',
+    es: 'Tipo de pan',
+    pt: 'Escolha do pão',
+  },
+  'Milk Choice': {
+    en: 'Milk Choice',
+    es: 'Tipo de leche',
+    pt: 'Escolha do leite',
+  },
+  'Extra Add-ons': {
+    en: 'Extra Add-ons',
+    es: 'Extras adicionales',
+    pt: 'Adicionais extras',
+  },
+  'Spice Level': {
+    en: 'Spice Level',
+    es: 'Nivel de picante',
+    pt: 'Nível de picância',
+  },
+};
+
+const MOD_OPTION_TRANSLATIONS: Record<string, Record<Language, string>> = {
+  Rare: { en: 'Rare', es: 'Rojo / Sellado', pt: 'Malpassado' },
+  'Medium Rare': { en: 'Medium Rare', es: 'Término medio rojo', pt: 'Ao ponto para mal' },
+  Medium: { en: 'Medium', es: 'Término medio', pt: 'Ao ponto' },
+  'Medium Well': { en: 'Medium Well', es: 'Tres cuartos', pt: 'Ao ponto para bem' },
+  'Well Done': { en: 'Well Done', es: 'Bien cocido', pt: 'Bem passado' },
+  'House Vinaigrette': { en: 'House Vinaigrette', es: 'Vinagreta de la casa', pt: 'Vinagrete da casa' },
+  'Creamy Caesar': { en: 'Creamy Caesar', es: 'César cremoso', pt: 'Caesar cremoso' },
+  'Lemon Tahini': { en: 'Lemon Tahini', es: 'Tahini y limón', pt: 'Tahine com limão' },
+  'Olive Oil & Vinegar': { en: 'Olive Oil & Vinegar', es: 'Aceite de oliva y vinagre', pt: 'Azeite e vinagre' },
+  'Brioche Bun': { en: 'Brioche Bun', es: 'Pan brioche', pt: 'Pão brioche' },
+  'Rustic Sourdough': { en: 'Rustic Sourdough', es: 'Masa madre rústica', pt: 'Fermentação natural' },
+  'Gluten-Free Bun': { en: 'Gluten-Free Bun', es: 'Pan sin gluten', pt: 'Pão sem glúten' },
+  'Whole Milk': { en: 'Whole Milk', es: 'Leche entera', pt: 'Leite integral' },
+  'Oat Milk': { en: 'Oat Milk', es: 'Leche de avena', pt: 'Leite de aveia' },
+  'Almond Milk': { en: 'Almond Milk', es: 'Leche de almendras', pt: 'Leite de amêndoas' },
+  'Smoked Bacon': { en: 'Smoked Bacon', es: 'Tocino ahumado', pt: 'Bacon defumado' },
+  'Fried Egg': { en: 'Fried Egg', es: 'Huevo frito', pt: 'Ovo frito' },
+  'Fresh Avocado': { en: 'Fresh Avocado', es: 'Aguacate fresco', pt: 'Abacate fresco' },
+  'Grilled Chicken Breast': { en: 'Grilled Chicken Breast', es: 'Pechuga a la parrilla', pt: 'Peito de frango grelhado' },
+  Mild: { en: 'Mild', es: 'Suave', pt: 'Suave' },
+  Hot: { en: 'Hot', es: 'Picante', pt: 'Forte' },
+};
+
+export function translateModifierGroupName(lang: Language, name: string): string {
+  const entry = MOD_GROUP_TRANSLATIONS[name];
+  return entry ? entry[lang] : name;
+}
+
+export function translateModifierOptionName(lang: Language, name: string): string {
+  const entry = MOD_OPTION_TRANSLATIONS[name];
+  return entry ? entry[lang] : name;
+}
+

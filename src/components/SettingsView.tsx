@@ -1,7 +1,18 @@
-import { useState } from 'react';
-import { RestaurantSettings, Operator } from '../types';
+import { useEffect, useState } from 'react';
+import { KdsChimeTone, RestaurantSettings, Operator } from '../types';
+import { useNow } from '../hooks/useNow';
 import { useI18n } from '../i18n/I18nContext';
-import { translateRole } from '../i18n/core';
+import {
+  translateChimeTone,
+  translateCurrencyLabel,
+  translateRole,
+  translateTimezoneLabel,
+} from '../i18n/core';
+import { TranslationKey } from '../i18n/locales/en';
+import { KDS_CHIME_TONES, normalizeKdsChimeSettings, playKdsChime } from '../lib/kdsChime';
+import { normalizeCurrencyCode, SUPPORTED_CURRENCIES } from '../lib/currency';
+import { formatClock, normalizeTimezone, SUPPORTED_TIMEZONES } from '../lib/time';
+import { PERMISSION_MATRIX } from '../lib/permissions';
 import { LanguageSelector } from './LanguageSelector';
 import {
   Building2,
@@ -15,6 +26,8 @@ import {
   Pencil,
   Trash2,
   AlertTriangle,
+  BellRing,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -39,11 +52,14 @@ export function SettingsView({
   onShowToast,
 }: SettingsViewProps) {
   const { language, locale, t } = useI18n();
+  const now = useNow(15000);
 
   // Local form state for settings
   const [name, setName] = useState(settings.restaurantName || settings.name || 'Counter Bistro');
   const [address, setAddress] = useState(settings.address || '');
   const [phone, setPhone] = useState(settings.phone || '');
+  const [currency, setCurrency] = useState(() => normalizeCurrencyCode(settings.currency));
+  const [timezone, setTimezone] = useState(() => normalizeTimezone(settings.timezone));
   const [taxRatePercent, setTaxRatePercent] = useState(settings.taxRatePercent.toString());
   const [serviceChargeEnabled, setServiceChargeEnabled] = useState(settings.serviceChargeEnabled);
   const [serviceChargePercent, setServiceChargePercent] = useState(settings.serviceChargePercent.toString());
@@ -52,10 +68,35 @@ export function SettingsView({
   const [receiptTaxId, setReceiptTaxId] = useState(settings.receiptTaxId || '');
   const [kdsWarnMinutes, setKdsWarnMinutes] = useState(String(settings.kdsWarnMinutes ?? 8));
   const [kdsLateMinutes, setKdsLateMinutes] = useState(String(settings.kdsLateMinutes ?? 15));
+  const initialChime = normalizeKdsChimeSettings(settings);
+  const [kdsChimeEnabled, setKdsChimeEnabled] = useState<boolean>(initialChime.enabled);
+  const [kdsChimeTone, setKdsChimeTone] = useState<KdsChimeTone>(initialChime.tone);
+  const [kdsChimeVolume, setKdsChimeVolume] = useState<number>(initialChime.volume);
   const [kdsError, setKdsError] = useState('');
   const [registerTileStyle, setRegisterTileStyle] = useState<'photo' | 'compact'>(
     settings.registerTileStyle ?? 'photo'
   );
+
+  useEffect(() => {
+    setName(settings.restaurantName || settings.name || 'Counter Bistro');
+    setAddress(settings.address || '');
+    setPhone(settings.phone || '');
+    setCurrency(normalizeCurrencyCode(settings.currency));
+    setTimezone(normalizeTimezone(settings.timezone));
+    setTaxRatePercent(settings.taxRatePercent.toString());
+    setServiceChargeEnabled(settings.serviceChargeEnabled);
+    setServiceChargePercent(settings.serviceChargePercent.toString());
+    setReceiptHeader(settings.receiptHeader || '');
+    setReceiptFooter(settings.receiptFooter || '');
+    setReceiptTaxId(settings.receiptTaxId || '');
+    setKdsWarnMinutes(String(settings.kdsWarnMinutes ?? 8));
+    setKdsLateMinutes(String(settings.kdsLateMinutes ?? 15));
+    const chime = normalizeKdsChimeSettings(settings);
+    setKdsChimeEnabled(chime.enabled);
+    setKdsChimeTone(chime.tone);
+    setKdsChimeVolume(chime.volume);
+    setRegisterTileStyle(settings.registerTileStyle ?? 'photo');
+  }, [settings]);
 
   // Operator modal state
   const [isOpModalOpen, setIsOpModalOpen] = useState(false);
@@ -93,6 +134,8 @@ export function SettingsView({
       restaurantName: name.trim() || 'Counter Bistro',
       address: address.trim(),
       phone: phone.trim(),
+      currency: normalizeCurrencyCode(currency),
+      timezone: normalizeTimezone(timezone),
       taxRatePercent: parsedTax,
       serviceChargeEnabled,
       serviceChargePercent: isNaN(parsedSC) ? 0 : parsedSC,
@@ -101,6 +144,9 @@ export function SettingsView({
       receiptTaxId: receiptTaxId.trim(),
       kdsWarnMinutes: parsedWarn,
       kdsLateMinutes: parsedLate,
+      kdsChimeEnabled,
+      kdsChimeTone,
+      kdsChimeVolume,
       registerTileStyle,
     };
 
@@ -246,27 +292,42 @@ export function SettingsView({
 
             <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="font-medium text-[#282824] block mb-1">
+                <label htmlFor="settings-currency" className="font-medium text-[#282824] block mb-1">
                   {t('settings.currency')}
                 </label>
-                <input
-                  type="text"
-                  disabled
-                  value={t('settings.currencyValue')}
-                  className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[13px] text-[#63635D]"
-                />
+                <select
+                  id="settings-currency"
+                  value={currency}
+                  onChange={(e) => setCurrency(normalizeCurrencyCode(e.target.value))}
+                  className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] bg-white text-[13px] text-[#282824]"
+                >
+                  {SUPPORTED_CURRENCIES.map((code) => (
+                    <option key={code} value={code}>
+                      {translateCurrencyLabel(language, code)}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
-                <label className="font-medium text-[#282824] block mb-1">
+                <label htmlFor="settings-timezone" className="font-medium text-[#282824] block mb-1">
                   {t('settings.timezone')}
                 </label>
-                <input
-                  type="text"
-                  disabled
-                  value={settings.timezone}
-                  className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[13px] text-[#63635D]"
-                />
+                <select
+                  id="settings-timezone"
+                  value={timezone}
+                  onChange={(e) => setTimezone(normalizeTimezone(e.target.value))}
+                  className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] bg-white text-[13px] text-[#282824]"
+                >
+                  {SUPPORTED_TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {translateTimezoneLabel(language, tz)}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[11px] text-[#63635D] mt-1 block tabular-nums">
+                  {t('settings.tzPreview', { time: formatClock(now, language, timezone) })}
+                </span>
               </div>
 
               <LanguageSelector variant="settings" />
@@ -439,6 +500,69 @@ export function SettingsView({
           </div>
         </div>
 
+        {/* 4b. Employee Access Levels Matrix */}
+        <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
+          <div className="pb-2 border-b border-[#DEDFD8]">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-[#3D580B]" />
+              <h2 className="text-[17px] font-bold text-[#282824]">
+                {t('settings.permissionsTitle')}
+              </h2>
+            </div>
+            <p className="text-[13px] text-[#63635D] mt-1">
+              {t('settings.permissionsSubtitle')}
+            </p>
+          </div>
+
+          <div className="overflow-x-auto border border-[#DEDFD8] rounded-lg">
+            <table className="w-full text-left text-[13px] border-collapse">
+              <thead>
+                <tr className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[11px] font-semibold uppercase tracking-wider text-[#63635D]">
+                  <th className="p-3">{t('settings.permAreaCol')}</th>
+                  <th className="p-3 text-center">{t('role.manager')}</th>
+                  <th className="p-3 text-center">{t('role.cashier')}</th>
+                  <th className="p-3 text-center">{t('role.server')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DEDFD8]">
+                {PERMISSION_MATRIX.map((row) => {
+                  const renderPermBadge = (level: 'allowed' | 'pin' | 'denied') => {
+                    if (level === 'allowed') {
+                      return (
+                        <span className="inline-block px-2 py-0.5 rounded bg-[#EAF5EE] text-[#256044] text-[11px] font-semibold">
+                          {t('settings.permAllowed')}
+                        </span>
+                      );
+                    }
+                    if (level === 'pin') {
+                      return (
+                        <span className="inline-block px-2 py-0.5 rounded bg-[#FFF2D1] text-[#825400] text-[11px] font-semibold">
+                          {t('settings.permPinRequired')}
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className="inline-block px-2 py-0.5 rounded bg-[#F7F6F3] text-[#63635D] border border-[#DEDFD8] text-[11px] font-semibold">
+                        {t('settings.permDenied')}
+                      </span>
+                    );
+                  };
+                  return (
+                    <tr key={row.id} className="hover:bg-[#F7F6F3]/60">
+                      <td className="p-3 font-medium text-[#282824]">
+                        {t(`settings.permRow.${row.id}` as TranslationKey)}
+                      </td>
+                      <td className="p-3 text-center">{renderPermBadge(row.manager)}</td>
+                      <td className="p-3 text-center">{renderPermBadge(row.cashier)}</td>
+                      <td className="p-3 text-center">{renderPermBadge(row.server)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         {/* Kitchen display & Register */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
@@ -482,6 +606,78 @@ export function SettingsView({
               </div>
             </div>
             {kdsError && <p className="text-[12px] text-[#AD3030]">{kdsError}</p>}
+
+            <div className="pt-3 border-t border-[#DEDFD8] flex flex-col gap-3">
+              <span className="text-[13px] font-semibold text-[#282824]">
+                {t('settings.kdsChimeHeading')}
+              </span>
+              <label className="flex items-center gap-2 cursor-pointer text-[13px] text-[#282824]">
+                <input
+                  type="checkbox"
+                  checked={kdsChimeEnabled}
+                  onChange={(e) => setKdsChimeEnabled(e.target.checked)}
+                  className="accent-[#3D580B]"
+                />
+                <span className="font-medium">{t('settings.kdsChimeEnable')}</span>
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <div>
+                  <label htmlFor="kds-chime-tone" className="text-[12px] font-medium text-[#63635D] block mb-1">
+                    {t('settings.kdsChimeToneLabel')}
+                  </label>
+                  <select
+                    id="kds-chime-tone"
+                    value={kdsChimeTone}
+                    onChange={(e) => setKdsChimeTone(e.target.value as KdsChimeTone)}
+                    className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] bg-white text-[13px] text-[#282824]"
+                  >
+                    {KDS_CHIME_TONES.map((tone) => (
+                      <option key={tone} value={tone}>
+                        {translateChimeTone(language, tone)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="kds-chime-volume" className="text-[12px] font-medium text-[#63635D] block mb-1">
+                    {t('settings.kdsChimeVolumeLabel', { volume: kdsChimeVolume })}
+                  </label>
+                  <input
+                    id="kds-chime-volume"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={kdsChimeVolume}
+                    onChange={(e) => setKdsChimeVolume(Number(e.target.value))}
+                    className="w-full h-11 accent-[#3D580B] cursor-pointer"
+                  />
+                </div>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void playKdsChime(kdsChimeTone, kdsChimeVolume, { force: true }).then((res) => {
+                      if (res.status === 'played') {
+                        onShowToast(
+                          t('kitchen.toastChimeTested', {
+                            tone: translateChimeTone(language, kdsChimeTone),
+                          }),
+                          'info'
+                        );
+                      } else if (res.status === 'blocked') {
+                        onShowToast(t('kitchen.toastChimeBlocked'), 'warning');
+                      }
+                    });
+                  }}
+                  className="h-10 px-3.5 rounded-[6px] border border-[#DEDFD8] bg-[#F7F6F3] hover:bg-[#ecebe6] text-[13px] font-semibold text-[#282824] inline-flex items-center gap-2 transition-colors"
+                >
+                  <BellRing className="w-4 h-4 text-[#3D580B]" />
+                  <span>{t('kitchen.testChimeBtn')}</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">

@@ -1,7 +1,10 @@
-import { AlarmClock, AlertTriangle, Check, CheckCheck, Clock, StickyNote } from 'lucide-react';
-import { RestaurantSettings } from '../../types';
+import { AlarmClock, AlertTriangle, Check, CheckCheck, Clock, Pencil, StickyNote } from 'lucide-react';
+import { OrderLine, RestaurantSettings } from '../../types';
+import { useI18n } from '../../i18n/I18nContext';
+import { translateDietaryTag, translateModifierOptionName } from '../../i18n/core';
+import { dietaryTagBadgeClasses, normalizeDietaryTags } from '../../lib/dietaryTags';
 import { KdsTicket, ticketState } from '../../lib/kds';
-import { stationMeta } from '../../lib/stations';
+import { stationLabel, stationMeta } from '../../lib/stations';
 import { formatClock, formatElapsed } from '../../lib/time';
 
 interface KdsTicketCardProps {
@@ -10,8 +13,10 @@ interface KdsTicketCardProps {
   settings: Pick<RestaurantSettings, 'kdsWarnMinutes' | 'kdsLateMinutes'>;
   showStationChip?: boolean;
   interactive?: boolean;
+  isNew?: boolean;
   onToggleLine?: (orderId: string, lineId: string, currentlyBumped: boolean) => void;
   onBumpTicket?: (ticket: KdsTicket) => void;
+  onEditLineNotes?: (orderId: string, line: OrderLine) => void;
 }
 
 const STATE_STYLES = {
@@ -19,21 +24,21 @@ const STATE_STYLES = {
     bg: 'bg-[#EAF5EE]',
     stripe: 'bg-[#256044]',
     text: 'text-[#256044]',
-    label: 'On time',
+    labelKey: 'kitchen.onTime' as const,
     icon: Clock,
   },
   watch: {
     bg: 'bg-[#FFF2D1]',
     stripe: 'bg-[#825400]',
     text: 'text-[#825400]',
-    label: 'Watch',
+    labelKey: 'kitchen.watch' as const,
     icon: AlarmClock,
   },
   late: {
     bg: 'bg-[#FDECEC]',
     stripe: 'bg-[#AD3030]',
     text: 'text-[#AD3030]',
-    label: 'Late',
+    labelKey: 'kitchen.late' as const,
     icon: AlertTriangle,
   },
 } as const;
@@ -44,9 +49,12 @@ export function KdsTicketCard({
   settings,
   showStationChip = false,
   interactive = true,
+  isNew = false,
   onToggleLine,
   onBumpTicket,
+  onEditLineNotes,
 }: KdsTicketCardProps) {
+  const { language, t } = useI18n();
   const st = ticketState(ticket, now, settings);
   const style = STATE_STYLES[st];
   const StatusIcon = style.icon;
@@ -54,17 +62,34 @@ export function KdsTicketCard({
   const elapsedStr = formatElapsed(elapsedMs);
   const sMeta = stationMeta(ticket.station);
   const StationIcon = sMeta.icon;
+  const stationName = stationLabel(ticket.station, language);
+  const stateLabel = t(style.labelKey);
 
   const targetLabel =
     ticket.orderType === 'dine_in' && ticket.tableNumber !== null
-      ? `T${ticket.tableNumber}`
-      : 'Takeaway';
+      ? t('common.tableShort', { num: ticket.tableNumber })
+      : t('common.takeaway');
+
+  const guestsLabel =
+    ticket.guestCount === 1
+      ? t('orders.guestSingular', { count: 1 })
+      : t('common.guestsCount', { count: ticket.guestCount });
 
   return (
     <div
       role="group"
-      aria-label={`Ticket ${ticket.orderNumber}, ${sMeta.label}, ${elapsedStr} elapsed, ${style.label}`}
-      className="bg-[#FFFFFF] border border-[#DEDFD8] rounded-[10px] overflow-hidden flex flex-col"
+      data-new-ticket={isNew ? 'true' : undefined}
+      aria-label={t('kitchen.ticketCardAria', {
+        orderNum: ticket.orderNumber,
+        station: stationName,
+        elapsed: elapsedStr,
+        state: stateLabel,
+      })}
+      className={`bg-[#FFFFFF] rounded-[10px] overflow-hidden flex flex-col transition-shadow ${
+        isNew
+          ? 'border-2 border-[#3D580B] ring-2 ring-[#3D580B]/25'
+          : 'border border-[#DEDFD8]'
+      }`}
     >
       {/* Header band 56px */}
       <div className={`relative min-h-[56px] px-3.5 py-2 pl-4 flex items-center justify-between gap-2 ${style.bg}`}>
@@ -77,12 +102,18 @@ export function KdsTicketCard({
             {showStationChip && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 border border-[#DEDFD8] text-[11px] font-semibold text-[#282824]">
                 <StationIcon className="w-3 h-3 text-[#3D580B]" />
-                {sMeta.label}
+                {stationName}
+              </span>
+            )}
+            {isNew && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#3D580B] text-white text-[11px] font-bold uppercase tracking-wider">
+                {t('kitchen.newTicketBadge')}
               </span>
             )}
           </div>
           <div className="text-[12px] text-[#63635D] mt-0.5">
-            {ticket.guestCount} {ticket.guestCount === 1 ? 'guest' : 'guests'} · {ticket.operatorInitials} · Fired {formatClock(ticket.sentAt)}
+            {guestsLabel} · {ticket.operatorInitials} ·{' '}
+            {t('kitchen.firedAt', { time: formatClock(ticket.sentAt, language) })}
           </div>
         </div>
 
@@ -92,7 +123,7 @@ export function KdsTicketCard({
           </div>
           <div className={`mt-1 inline-flex items-center justify-end gap-1 text-[11px] font-semibold ${style.text}`}>
             <StatusIcon className="w-3 h-3" />
-            <span>{style.label}</span>
+            <span>{stateLabel}</span>
           </div>
         </div>
       </div>
@@ -123,13 +154,14 @@ export function KdsTicketCard({
                   </span>
                 </div>
                 <span className="px-1.5 py-0.5 rounded bg-[#FDECEC] text-[#AD3030] text-[11px] font-semibold uppercase shrink-0">
-                  VOID
+                  {t('kitchen.voidBadge')}
                 </span>
               </div>
             );
           }
 
           const isBumped = line.bumpedAt !== null;
+          const tags = normalizeDietaryTags(line.dietaryTags);
 
           if (!interactive) {
             return (
@@ -147,11 +179,23 @@ export function KdsTicketCard({
                     </div>
                     {line.selectedModifiers.map((m, idx) => (
                       <div key={idx} className="text-[14px] text-[#63635D]">
-                        + {m.optionName}
+                        + {translateModifierOptionName(language, m.optionName)}
                       </div>
                     ))}
+                    {tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className={`px-1.5 py-0.5 rounded border text-[11px] font-semibold leading-tight ${dietaryTagBadgeClasses(tag)}`}
+                          >
+                            {translateDietaryTag(language, tag)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     {line.lineNote && (
-                      <div className="text-[14px] italic text-[#3D580B]">
+                      <div className="text-[14px] italic text-[#3D580B] mt-0.5">
                         "{line.lineNote}"
                       </div>
                     )}
@@ -163,35 +207,63 @@ export function KdsTicketCard({
           }
 
           return (
-            <button
+            <div
               key={line.id}
-              type="button"
-              aria-pressed={isBumped}
-              onClick={() => onToggleLine?.(ticket.orderId, line.id, isBumped)}
-              className="w-full min-h-[48px] px-3.5 py-2.5 border-t border-[#DEDFD8] flex items-start justify-between gap-2 text-left hover:bg-[#F7F6F3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3D580B]"
+              className="min-h-[48px] border-t border-[#DEDFD8] flex items-stretch"
             >
-              <div className="flex items-start gap-1 min-w-0">
-                <span className={`w-9 font-bold text-[18px] tabular-nums shrink-0 ${isBumped ? 'text-[#63635D] line-through' : 'text-[#282824]'}`}>
-                  {line.quantity}
-                </span>
-                <div className="min-w-0">
-                  <div className={`font-semibold text-[16px] leading-snug ${isBumped ? 'text-[#63635D] line-through' : 'text-[#282824]'}`}>
-                    {line.nameSnapshot}
+              <button
+                type="button"
+                aria-pressed={isBumped}
+                onClick={() => onToggleLine?.(ticket.orderId, line.id, isBumped)}
+                className="flex-1 min-w-0 px-3.5 py-2.5 flex items-start justify-between gap-2 text-left hover:bg-[#F7F6F3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3D580B]"
+              >
+                <div className="flex items-start gap-1 min-w-0">
+                  <span className={`w-9 font-bold text-[18px] tabular-nums shrink-0 ${isBumped ? 'text-[#63635D] line-through' : 'text-[#282824]'}`}>
+                    {line.quantity}
+                  </span>
+                  <div className="min-w-0">
+                    <div className={`font-semibold text-[16px] leading-snug ${isBumped ? 'text-[#63635D] line-through' : 'text-[#282824]'}`}>
+                      {line.nameSnapshot}
+                    </div>
+                    {line.selectedModifiers.map((m, idx) => (
+                      <div key={idx} className="text-[14px] text-[#63635D]">
+                        + {translateModifierOptionName(language, m.optionName)}
+                      </div>
+                    ))}
+                    {tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className={`px-1.5 py-0.5 rounded border text-[11px] font-semibold leading-tight ${dietaryTagBadgeClasses(tag)}`}
+                          >
+                            {translateDietaryTag(language, tag)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {line.lineNote && (
+                      <div className="text-[14px] italic text-[#3D580B] mt-0.5">
+                        "{line.lineNote}"
+                      </div>
+                    )}
                   </div>
-                  {line.selectedModifiers.map((m, idx) => (
-                    <div key={idx} className="text-[14px] text-[#63635D]">
-                      + {m.optionName}
-                    </div>
-                  ))}
-                  {line.lineNote && (
-                    <div className="text-[14px] italic text-[#3D580B]">
-                      "{line.lineNote}"
-                    </div>
-                  )}
                 </div>
-              </div>
-              {isBumped && <Check className="w-[18px] h-[18px] text-[#256044] shrink-0 mt-0.5" />}
-            </button>
+                {isBumped && <Check className="w-[18px] h-[18px] text-[#256044] shrink-0 mt-0.5" />}
+              </button>
+
+              {onEditLineNotes && (
+                <button
+                  type="button"
+                  onClick={() => onEditLineNotes(ticket.orderId, line)}
+                  aria-label={t('itemNote.editBtnAria', { name: line.nameSnapshot })}
+                  title={t('itemNote.addNoteShort')}
+                  className="w-11 min-h-[48px] shrink-0 border-l border-[#DEDFD8]/60 flex items-center justify-center text-[#63635D] hover:text-[#3D580B] hover:bg-[#F7F6F3] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3D580B]"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
@@ -205,7 +277,7 @@ export function KdsTicketCard({
             className="w-full h-12 rounded-lg bg-[#282824] text-white font-sans font-semibold text-[15px] hover:bg-black transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B] focus-visible:ring-offset-2"
           >
             <CheckCheck className="w-[18px] h-[18px]" />
-            <span>Bump ticket</span>
+            <span>{t('kitchen.bumpTicket')}</span>
           </button>
         </div>
       )}

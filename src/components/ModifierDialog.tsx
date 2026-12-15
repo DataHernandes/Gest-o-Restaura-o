@@ -1,8 +1,20 @@
 import { useState, useEffect } from 'react';
 import { MenuItem, ModifierGroup, OrderLineModifier, OrderLine } from '../types';
 import { formatCents } from '../storage';
-import { X, Plus, Minus, AlertCircle } from 'lucide-react';
+import { X, Plus, Minus, AlertCircle, Check } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
+import {
+  translateDietaryTag,
+  translateModifierGroupName,
+  translateModifierOptionName,
+} from '../i18n/core';
+import {
+  DIETARY_TAG_IDS,
+  DietaryTagId,
+  dietaryTagBadgeClasses,
+  normalizeDietaryTags,
+  toggleDietaryTag,
+} from '../lib/dietaryTags';
 
 interface ModifierDialogProps {
   isOpen: boolean;
@@ -15,7 +27,8 @@ interface ModifierDialogProps {
     quantity: number,
     selectedModifiers: OrderLineModifier[],
     unitPriceCents: number,
-    lineNote: string
+    lineNote: string,
+    dietaryTags: DietaryTagId[]
   ) => void;
 }
 
@@ -28,10 +41,11 @@ export function ModifierDialog({
   onClose,
   onConfirm,
 }: ModifierDialogProps) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const [quantity, setQuantity] = useState(1);
   const [selectedOptions, setSelectedOptions] = useState<Map<string, Set<string>>>(new Map());
   const [lineNote, setLineNote] = useState('');
+  const [dietaryTags, setDietaryTags] = useState<DietaryTagId[]>([]);
   const [validationErrors, setValidationErrors] = useState<Map<string, string>>(new Map());
 
   // Available modifier groups for this item
@@ -43,6 +57,7 @@ export function ModifierDialog({
     if (editingLine) {
       setQuantity(editingLine.quantity);
       setLineNote(editingLine.lineNote || '');
+      setDietaryTags(normalizeDietaryTags(editingLine.dietaryTags));
       const map = new Map<string, Set<string>>();
       for (const mod of editingLine.selectedModifiers) {
         if (!map.has(mod.groupId)) {
@@ -54,6 +69,7 @@ export function ModifierDialog({
     } else {
       setQuantity(1);
       setLineNote('');
+      setDietaryTags([]);
       // Pre-select first option for required single-choice groups if desired
       const map = new Map<string, Set<string>>();
       for (const grp of itemGroups) {
@@ -141,7 +157,7 @@ export function ModifierDialog({
       return;
     }
 
-    onConfirm(quantity, flatSelectedModifiers, unitPriceCents, lineNote);
+    onConfirm(quantity, flatSelectedModifiers, unitPriceCents, lineNote.trim(), dietaryTags);
   };
 
   return (
@@ -210,7 +226,7 @@ export function ModifierDialog({
               <div key={group.id} className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[14px] font-semibold text-[#282824]">
-                    {group.name}
+                    {translateModifierGroupName(language, group.name)}
                     {group.minRequired > 0 && (
                       <span className="text-[#3D580B] text-[12px] ml-1.5 font-normal">
                         {t('modDialog.requiredTag')}
@@ -251,7 +267,9 @@ export function ModifierDialog({
                             onChange={() => handleToggleOption(group, option.id)}
                             className="text-[#3D580B] focus:ring-[#3D580B] h-4 w-4 rounded"
                           />
-                          <span className="text-[14px] font-medium">{option.name}</span>
+                          <span className="text-[14px] font-medium">
+                            {translateModifierOptionName(language, option.name)}
+                          </span>
                         </div>
                         {option.priceDeltaCents > 0 && (
                           <span className="text-[13px] font-semibold text-[#63635D] tabular-nums">
@@ -265,6 +283,34 @@ export function ModifierDialog({
               </div>
             );
           })}
+
+          {/* Dietary & preparation tags */}
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-medium text-[#282824]">
+              {t('modDialog.dietaryTagsLabel')}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {DIETARY_TAG_IDS.map((tag) => {
+                const selected = dietaryTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setDietaryTags((prev) => toggleDietaryTag(prev, tag))}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-md border text-[12px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                      selected
+                        ? dietaryTagBadgeClasses(tag)
+                        : 'bg-[#FFFFFF] border-[#DEDFD8] text-[#282824] hover:bg-[#F7F6F3]'
+                    }`}
+                  >
+                    {selected && <Check className="w-3 h-3 shrink-0" />}
+                    <span>{translateDietaryTag(language, tag)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Item Special Instructions / Note */}
           <div className="flex flex-col gap-1.5">

@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Order, Shift, Operator, RestaurantSettings, PaymentRecord } from '../types';
+import { Order, Shift, Operator, RestaurantSettings, PaymentRecord, MenuItem } from '../types';
 import { formatCents } from '../storage';
-import { CreditCard, DollarSign, Split, CheckCircle2, AlertTriangle, Printer, X } from 'lucide-react';
+import { Calculator, CreditCard, DollarSign, Split, CheckCircle2, AlertTriangle, Printer, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { translateServiceStatus } from '../i18n/core';
+import { AppliedSplitSlice } from '../lib/billSplit';
+import { BillSplitModal } from './BillSplitModal';
 
 interface PaymentDialogProps {
   isOpen: boolean;
@@ -11,6 +13,8 @@ interface PaymentDialogProps {
   currentShift: Shift | undefined;
   activeOperator: Operator;
   settings: RestaurantSettings;
+  menuItemsMap?: Map<string, MenuItem>;
+  initialSplitSlices?: AppliedSplitSlice[] | null;
   onClose: () => void;
   onRecordPayment: (payments: PaymentRecord[]) => void;
   onOpenReceipt: (order: Order) => void;
@@ -23,20 +27,26 @@ export function PaymentDialog({
   order,
   currentShift,
   activeOperator,
+  menuItemsMap,
+  initialSplitSlices,
   onClose,
   onRecordPayment,
   onOpenReceipt,
 }: PaymentDialogProps) {
   const { language, t } = useI18n();
-  const [activeTab, setActiveTab] = useState<PaymentTab>('card_demo');
+  const [activeTab, setActiveTab] = useState<PaymentTab>(() =>
+    initialSplitSlices && initialSplitSlices.length > 0 ? 'split' : 'card_demo'
+  );
   const [tenderedCents, setTenderedCents] = useState<number>(0);
   const [splitMethod, setSplitMethod] = useState<'cash' | 'card_demo'>('card_demo');
   const [splitAmountInput, setSplitAmountInput] = useState<string>('');
   const [pendingPayments, setPendingPayments] = useState<PaymentRecord[]>([]);
   const [isCompleted, setIsCompleted] = useState(false);
+  const [completedPaidCents, setCompletedPaidCents] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [tipMode, setTipMode] = useState<'none' | '18' | '20' | '22' | 'custom'>('none');
   const [customTipDollars, setCustomTipDollars] = useState('');
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
 
   const remainingBalanceCents = order
     ? Math.max(0, order.totalDueCents - order.amountPaidCents)
@@ -46,18 +56,44 @@ export function PaymentDialog({
   const pendingPaidCents = pendingPayments.reduce((acc, p) => acc + p.amountCents, 0);
   const currentRemainingCents = Math.max(0, remainingBalanceCents - pendingPaidCents);
 
+  const buildRecordsFromSlices = (slices: AppliedSplitSlice[]): PaymentRecord[] => {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    return slices.map((slice, idx) => ({
+      id: `pay-${nowMs}-${idx}`,
+      timestamp: nowIso,
+      shiftId: currentShift?.id || null,
+      method: slice.method,
+      amountCents: slice.amountCents,
+      tipCents: slice.tipCents > 0 ? slice.tipCents : undefined,
+      operatorId: activeOperator.id,
+      operatorName: activeOperator.name,
+    }));
+  };
+
   useEffect(() => {
     if (isOpen && order) {
-      setActiveTab('card_demo');
-      setTenderedCents(remainingBalanceCents);
-      setSplitAmountInput((remainingBalanceCents / 100).toFixed(2));
-      setPendingPayments([]);
       setIsCompleted(false);
+      setCompletedPaidCents(0);
       setErrorMessage(null);
       setTipMode('none');
       setCustomTipDollars('');
+      setIsCalculatorOpen(false);
+      setTenderedCents(remainingBalanceCents);
+
+      if (initialSplitSlices && initialSplitSlices.length > 0) {
+        const records = buildRecordsFromSlices(initialSplitSlices);
+        const allocated = records.reduce((s, r) => s + r.amountCents, 0);
+        setActiveTab('split');
+        setPendingPayments(records);
+        setSplitAmountInput((Math.max(0, remainingBalanceCents - allocated) / 100).toFixed(2));
+      } else {
+        setActiveTab('card_demo');
+        setPendingPayments([]);
+        setSplitAmountInput((remainingBalanceCents / 100).toFixed(2));
+      }
     }
-  }, [isOpen, order]);
+  }, [isOpen, order?.id, initialSplitSlices]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isOpen || !order) return null;
 
@@ -110,6 +146,7 @@ export function PaymentDialog({
       operatorName: activeOperator.name,
     };
 
+    setCompletedPaidCents(currentRemainingCents);
     onRecordPayment([payment]);
     setIsCompleted(true);
   };
@@ -139,6 +176,7 @@ export function PaymentDialog({
       operatorName: activeOperator.name,
     };
 
+    setCompletedPaidCents(currentRemainingCents);
     onRecordPayment([payment]);
     setIsCompleted(true);
   };
@@ -186,8 +224,23 @@ export function PaymentDialog({
       setErrorMessage(t('payDialog.errSplitRemaining', { amount: formatCents(currentRemainingCents) }));
       return;
     }
+    if (pendingPayments.some((p) => p.method === 'cash') && !isShiftOpen) {
+      setErrorMessage(t('payDialog.errSplitCashBlocked'));
+      return;
+    }
+    setCompletedPaidCents(pendingPaidCents);
     onRecordPayment(pendingPayments);
     setIsCompleted(true);
+  };
+
+  const handleApplyCalculatorSlices = (slices: AppliedSplitSlice[]) => {
+    setErrorMessage(null);
+    const records = buildRecordsFromSlices(slices);
+    const allocated = records.reduce((s, r) => s + r.amountCents, 0);
+    setPendingPayments(records);
+    setSplitAmountInput((Math.max(0, remainingBalanceCents - allocated) / 100).toFixed(2));
+    setActiveTab('split');
+    setIsCalculatorOpen(false);
   };
 
   const orderMeta =
@@ -232,7 +285,7 @@ export function PaymentDialog({
             <div>
               <h4 className="text-[20px] font-bold text-[#282824]">{t('payDialog.paymentRecorded')}</h4>
               <p className="text-[14px] text-[#63635D] mt-1">
-                {t('payDialog.totalPaid', { amount: formatCents(remainingBalanceCents) })}
+                {t('payDialog.totalPaid', { amount: formatCents(completedPaidCents || remainingBalanceCents) })}
               </p>
             </div>
 
@@ -274,7 +327,7 @@ export function PaymentDialog({
           /* Payment Selection Body */
           <div className="p-6 flex flex-col gap-5">
             {/* Balance Card */}
-            <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] flex items-center justify-between">
+            <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-[12px] text-[#63635D] block uppercase tracking-wider font-semibold">
                   {t('payDialog.amountDueLabel')}
@@ -283,11 +336,23 @@ export function PaymentDialog({
                   {formatCents(currentRemainingCents)}
                 </span>
               </div>
-              {order.amountPaidCents > 0 && (
-                <div className="text-right text-[12px] text-[#63635D]">
-                  <span>{t('payDialog.priorPayments', { amount: formatCents(order.amountPaidCents) })}</span>
-                </div>
-              )}
+              <div className="flex flex-col items-end gap-1.5">
+                {order.amountPaidCents > 0 && (
+                  <div className="text-right text-[12px] text-[#63635D] tabular-nums">
+                    <span>{t('payDialog.priorPayments', { amount: formatCents(order.amountPaidCents) })}</span>
+                  </div>
+                )}
+                {remainingBalanceCents > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCalculatorOpen(true)}
+                    className="h-9 px-3 rounded-md border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824] hover:border-[#3D580B] hover:text-[#3D580B] flex items-center gap-1.5 transition-colors"
+                  >
+                    <Calculator className="w-3.5 h-3.5 text-[#3D580B]" />
+                    <span>{t('payDialog.splitCalculatorBtn')}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Error Message */}
@@ -299,10 +364,13 @@ export function PaymentDialog({
             )}
 
             {/* Payment Method Tabs */}
-            <div className="grid grid-cols-3 gap-2 border-b border-[#DEDFD8] pb-3">
+            <div className="grid grid-cols-3 gap-2 border-b border-[#DEDFD8] pb-3" role="tablist">
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'card_demo'}
                 onClick={() => setActiveTab('card_demo')}
-                className={`h-[44px] rounded-md border flex items-center justify-center gap-2 text-[14px] font-semibold transition-colors ${
+                className={`h-[44px] rounded-md border flex items-center justify-center gap-2 text-[14px] font-semibold ${
                   activeTab === 'card_demo'
                     ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
                     : 'bg-[#FFFFFF] border-[#DEDFD8] text-[#282824] hover:bg-[#F7F6F3]'
@@ -312,8 +380,11 @@ export function PaymentDialog({
                 {t('payDialog.cardDemoTab')}
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'cash'}
                 onClick={() => setActiveTab('cash')}
-                className={`h-[44px] rounded-md border flex items-center justify-center gap-2 text-[14px] font-semibold transition-colors ${
+                className={`h-[44px] rounded-md border flex items-center justify-center gap-2 text-[14px] font-semibold ${
                   activeTab === 'cash'
                     ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
                     : 'bg-[#FFFFFF] border-[#DEDFD8] text-[#282824] hover:bg-[#F7F6F3]'
@@ -323,8 +394,11 @@ export function PaymentDialog({
                 {t('payDialog.cashTab')}
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'split'}
                 onClick={() => setActiveTab('split')}
-                className={`h-[44px] rounded-md border flex items-center justify-center gap-2 text-[14px] font-semibold transition-colors ${
+                className={`h-[44px] rounded-md border flex items-center justify-center gap-2 text-[14px] font-semibold ${
                   activeTab === 'split'
                     ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
                     : 'bg-[#FFFFFF] border-[#DEDFD8] text-[#282824] hover:bg-[#F7F6F3]'
@@ -487,20 +561,46 @@ export function PaymentDialog({
 
                 {/* Allocated payments list */}
                 {pendingPayments.length > 0 && (
-                  <div className="flex flex-col gap-1.5 p-3 rounded-md border border-[#DEDFD8] bg-[#F7F6F3]">
+                  <div className="flex flex-col gap-2 p-3 rounded-md border border-[#DEDFD8] bg-[#F7F6F3]">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[#63635D]">
                       {t('payDialog.allocatedPayments')}
                     </span>
                     {pendingPayments.map((p, i) => (
-                      <div key={p.id} className="flex justify-between items-center text-[13px]">
-                        <span>
-                          {i + 1}. {p.method === 'cash' ? t('common.cash') : t('payDialog.cardDemoTab')}
-                        </span>
+                      <div key={p.id} className="flex flex-wrap justify-between items-center gap-2 text-[13px]">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold tabular-nums">
-                            {formatCents(p.amountCents)}
+                          <span className="font-medium text-[#282824]">
+                            {t('payDialog.guestSliceLabel', { num: i + 1 })}
                           </span>
+                          <select
+                            aria-label={`${t('payDialog.guestSliceLabel', { num: i + 1 })} ${t('payDialog.methodLabel')}`}
+                            value={p.method}
+                            onChange={(e) => {
+                              const nextMethod = e.target.value as 'cash' | 'card_demo';
+                              setPendingPayments((prev) =>
+                                prev.map((item, idx) =>
+                                  idx === i ? { ...item, method: nextMethod } : item
+                                )
+                              );
+                            }}
+                            className="h-7 px-2 rounded border border-[#DEDFD8] bg-white text-[12px] font-medium text-[#282824]"
+                          >
+                            <option value="card_demo">{t('payDialog.cardDemoTab')}</option>
+                            <option value="cash">{t('common.cash')}</option>
+                          </select>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <div className="text-right tabular-nums">
+                            <span className="font-semibold text-[#282824]">
+                              {formatCents(p.amountCents)}
+                            </span>
+                            {p.tipCents && p.tipCents > 0 && (
+                              <span className="ml-1.5 text-[11px] text-[#3D580B] font-medium">
+                                {t('payDialog.tipIncludedTag', { amount: formatCents(p.tipCents) })}
+                              </span>
+                            )}
+                          </div>
                           <button
+                            type="button"
                             onClick={() => {
                               const filtered = pendingPayments.filter((_, idx) => idx !== i);
                               setPendingPayments(filtered);
@@ -570,6 +670,15 @@ export function PaymentDialog({
           </div>
         )}
       </div>
+
+      <BillSplitModal
+        open={isCalculatorOpen}
+        order={order}
+        menuItemsMap={menuItemsMap}
+        submitLabel={t('billSplit.applyToSplitPayment')}
+        onClose={() => setIsCalculatorOpen(false)}
+        onApplySplit={handleApplyCalculatorSlices}
+      />
     </div>
   );
 }

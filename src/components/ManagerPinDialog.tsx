@@ -9,6 +9,7 @@ interface ManagerPinDialogProps {
   open: boolean;
   actionSummary: string;
   operators: Operator[];
+  targetOperator?: Operator | null;
   onApprove: (managerName: string) => void;
   onCancel: () => void;
 }
@@ -17,6 +18,7 @@ export function ManagerPinDialog({
   open,
   actionSummary,
   operators,
+  targetOperator = null,
   onApprove,
   onCancel,
 }: ManagerPinDialogProps) {
@@ -36,14 +38,26 @@ export function ManagerPinDialog({
 
   const trySubmit = (nextPin: string) => {
     if (nextPin.length < 4) return;
-    const match = operators.find(
-      (op) => op.active && op.role === 'manager' && op.pin === nextPin
-    );
+    const match = targetOperator
+      ? operators.find(
+          (op) =>
+            op.id === targetOperator.id &&
+            op.active &&
+            op.role === 'manager' &&
+            op.pin === nextPin
+        )
+      : operators.find(
+          (op) => op.active && op.role === 'manager' && op.pin === nextPin
+        );
     if (match) {
       onApprove(match.name);
       return;
     }
-    setError(t('pinDialog.errIncorrect'));
+    setError(
+      targetOperator
+        ? t('access.errTargetManagerPin', { name: targetOperator.name })
+        : t('pinDialog.errIncorrect')
+    );
     setPin('');
     setShakeKey((k) => k + 1);
   };
@@ -87,10 +101,12 @@ export function ManagerPinDialog({
   });
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Back'];
-  const managerHints = operators
-    .filter((op) => op.active && op.role === 'manager')
-    .map((op) => `${op.name.split(' ')[0]} ${op.pin}`)
-    .join(', ');
+  const managerHints = targetOperator
+    ? `${targetOperator.name.split(' ')[0]} ${targetOperator.pin}`
+    : operators
+        .filter((op) => op.active && op.role === 'manager')
+        .map((op) => `${op.name.split(' ')[0]} ${op.pin}`)
+        .join(', ');
 
   return (
     <Modal

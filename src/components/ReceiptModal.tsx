@@ -3,7 +3,13 @@ import { formatCents, formatDateTime } from '../storage';
 import { Printer, X } from 'lucide-react';
 import { OrderTotals } from './OrderTotals';
 import { useI18n } from '../i18n/I18nContext';
-import { translateDiscountLabel, translatePaymentMethod } from '../i18n/core';
+import {
+  translateDietaryTag,
+  translateDiscountLabel,
+  translateModifierOptionName,
+  translatePaymentMethod,
+} from '../i18n/core';
+import { normalizeDietaryTags } from '../lib/dietaryTags';
 
 interface ReceiptModalProps {
   order: Order | null;
@@ -91,23 +97,37 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
 
           {/* Items */}
           <div className="flex flex-col gap-2.5 border-b border-dashed border-[#DEDFD8] pb-4">
-            {order.lines.filter(l => !l.voided).map((line) => (
-              <div key={line.id} className="flex flex-col gap-0.5">
-                <div className="flex justify-between items-start">
-                  <span className="font-semibold">{line.quantity}x {line.nameSnapshot}</span>
-                  <span className="tabular-nums">{formatCents(line.lineTotalCents)}</span>
-                </div>
-                {line.selectedModifiers.map((mod, idx) => (
-                  <div key={idx} className="flex justify-between text-[11px] text-[#63635D] pl-4">
-                    <span>+ {mod.optionName}</span>
-                    {mod.priceDeltaCents > 0 && (
-                      <span className="tabular-nums">+{formatCents(mod.priceDeltaCents * line.quantity)}</span>
-                    )}
+            {order.lines.filter(l => !l.voided).map((line) => {
+              const tags = normalizeDietaryTags(line.dietaryTags);
+              return (
+                <div key={line.id} className="flex flex-col gap-0.5">
+                  <div className="flex justify-between items-start">
+                    <span className="font-semibold">{line.quantity}x {line.nameSnapshot}</span>
+                    <span className="tabular-nums">{formatCents(line.lineTotalCents)}</span>
                   </div>
-                ))}
-                {line.lineNote && (
-                  <p className="text-[11px] text-[#63635D] italic pl-4">"{line.lineNote}"</p>
-                )}
+                  {line.selectedModifiers.map((mod, idx) => (
+                    <div key={idx} className="flex justify-between text-[11px] text-[#63635D] pl-4">
+                      <span>+ {translateModifierOptionName(language, mod.optionName)}</span>
+                      {mod.priceDeltaCents > 0 && (
+                        <span className="tabular-nums">+{formatCents(mod.priceDeltaCents * line.quantity)}</span>
+                      )}
+                    </div>
+                  ))}
+                  {tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pl-4 mt-0.5">
+                      {tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-1.5 py-0.5 rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[10px] font-semibold text-[#282824]"
+                        >
+                          {translateDietaryTag(language, tag)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {line.lineNote && (
+                    <p className="text-[11px] text-[#63635D] italic pl-4">"{line.lineNote}"</p>
+                  )}
                 {line.lineDiscountCents > 0 && (
                   <div className="flex justify-between text-[11px] text-[#AD3030] pl-4">
                     <span>

@@ -34,9 +34,13 @@ export type PaymentStatus =
 
 export type TableStatus = 'available' | 'seated' | 'needs_cleaning';
 
+export type TableShape = 'round' | 'square' | 'booth';
+
 export type TableArea = 'Dining room' | 'Patio';
 
 export type Station = 'grill' | 'fry' | 'cold' | 'bar' | 'pastry';
+
+export type KdsChimeTone = 'double' | 'bell' | 'ding';
 
 export const DEFAULT_STATION_BY_CATEGORY: Record<string, Station> = {
   starters: 'cold',
@@ -72,6 +76,9 @@ export interface RestaurantSettings {
   nextReceiptNumber: number;
   kdsWarnMinutes: number;
   kdsLateMinutes: number;
+  kdsChimeEnabled?: boolean;
+  kdsChimeTone?: KdsChimeTone;
+  kdsChimeVolume?: number;
   registerTileStyle: 'photo' | 'compact';
   compReasons: string[];
 }
@@ -125,7 +132,7 @@ export interface RestaurantTable {
   number: number;
   area: TableArea;
   capacity: number;
-  shape: 'round' | 'square' | 'booth';
+  shape: TableShape;
   status: TableStatus;
   currentOrderId: string | null;
   currentGuestCount?: number | null;
@@ -158,6 +165,7 @@ export interface OrderLine {
   voidReason: string | null;
   voidedAt: string | null;
   lineNote: string;
+  dietaryTags?: string[];
   lineDiscountType: 'none' | 'happy_hour' | 'item' | 'comp';
   lineDiscountKind: 'percent' | 'amount' | null;
   lineDiscountValue: number;

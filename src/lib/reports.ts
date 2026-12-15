@@ -5,7 +5,7 @@ import {
   RestaurantSettings,
   Shift,
 } from '../types';
-import { addDaysKey, dateKey, daysSince2025, formatDateShort } from './time';
+import { addDaysKey, dateKey, daysSince2025, formatDateShort, getZonedDateParts } from './time';
 import { Language } from '../i18n/types';
 import { translateCategory } from '../i18n/core';
 
@@ -196,7 +196,7 @@ export function computePeriodReport(
       dEntry.checks += 1;
     }
 
-    const openHour = new Date(o.openedAt).getHours();
+    const openHour = getZonedDateParts(new Date(o.openedAt)).hour;
     const hBucket = hourlyMap.get(openHour);
     if (hBucket) {
       hBucket.netCents += orderNet;

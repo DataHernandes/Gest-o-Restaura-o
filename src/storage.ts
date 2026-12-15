@@ -17,9 +17,21 @@ import {
 } from './types';
 import { buildSeed, normalizeDishImageUrl } from './demoData';
 import { formatCents, recalculateOrderTotals } from './lib/totals';
-import { Language, LOCALE_MAP } from './i18n/types';
+import { normalizeCurrencyCode } from './lib/currency';
+import { formatClock, formatTimeZoneDateTime, normalizeTimezone } from './lib/time';
+import { computeShiftCashMetrics } from './lib/shifts';
+import { normalizeDietaryTags } from './lib/dietaryTags';
+import { Language } from './i18n/types';
 
 export { formatCents, recalculateOrderTotals };
+
+function normalizeSettings(raw: RestaurantSettings): RestaurantSettings {
+  return {
+    ...raw,
+    currency: normalizeCurrencyCode(raw.currency),
+    timezone: normalizeTimezone(raw.timezone),
+  };
+}
 
 export const STORAGE_KEYS = {
   SETTINGS: 'counter_pos_settings_v2',
@@ -123,8 +135,7 @@ function ensureSeeded(): ReturnType<typeof buildSeed> | null {
 
 export function formatTime(isoString: string, lang: Language = 'en'): string {
   try {
-    const d = new Date(isoString);
-    return d.toLocaleTimeString(LOCALE_MAP[lang], { hour: 'numeric', minute: '2-digit' });
+    return formatClock(isoString, lang);
   } catch {
     return isoString;
   }
@@ -132,13 +143,7 @@ export function formatTime(isoString: string, lang: Language = 'en'): string {
 
 export function formatDateTime(isoString: string, lang: Language = 'en'): string {
   try {
-    const d = new Date(isoString);
-    return d.toLocaleString(LOCALE_MAP[lang], {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+    return formatTimeZoneDateTime(isoString, lang);
   } catch {
     return isoString;
   }
@@ -312,7 +317,11 @@ export function useStorage() {
   const initialSeed = useMemo(() => ensureSeeded(), []);
 
   const [settings, setSettingsState] = useState<RestaurantSettings>(() =>
-    initialSeed ? initialSeed.settings : readJson(STORAGE_KEYS.SETTINGS, buildSeed(new Date()).settings)
+    normalizeSettings(
+      initialSeed
+        ? initialSeed.settings
+        : readJson(STORAGE_KEYS.SETTINGS, buildSeed(new Date()).settings)
+    )
   );
   const [operators, setOperatorsState] = useState<Operator[]>(() =>
     initialSeed ? initialSeed.operators : readJson(STORAGE_KEYS.OPERATORS, [])
@@ -373,7 +382,9 @@ export function useStorage() {
       if (!e.key || !e.key.startsWith('counter_pos_') || !e.key.endsWith('_v2')) return;
       switch (e.key) {
         case STORAGE_KEYS.SETTINGS:
-          setSettingsState((prev) => readJson(STORAGE_KEYS.SETTINGS, prev));
+          setSettingsState((prev) =>
+            normalizeSettings(readJson(STORAGE_KEYS.SETTINGS, prev))
+          );
           break;
         case STORAGE_KEYS.OPERATORS:
           setOperatorsState((prev) => readJson(STORAGE_KEYS.OPERATORS, prev));
@@ -434,8 +445,9 @@ export function useStorage() {
   const currentShift = shifts.find((s) => s.status === 'open');
 
   const saveSettingsFn = useCallback((newSettings: RestaurantSettings) => {
-    setSettingsState(newSettings);
-    writeKey(STORAGE_KEYS.SETTINGS, JSON.stringify(newSettings));
+    const normalized = normalizeSettings(newSettings);
+    setSettingsState(normalized);
+    writeKey(STORAGE_KEYS.SETTINGS, JSON.stringify(normalized));
     refreshStorageBytes();
   }, [refreshStorageBytes]);
 
@@ -621,19 +633,32 @@ export function useStorage() {
     (countedCashCents: number, closingNotes: string, expectedCashOverride?: number) => {
       if (!currentShift) return;
       const now = new Date().toISOString();
+      const metrics = computeShiftCashMetrics(currentShift, orders);
       const expected =
         expectedCashOverride !== undefined
           ? expectedCashOverride
-          : currentShift.expectedCashCents;
+          : metrics.expectedDrawerCashCents;
       const variance = countedCashCents - expected;
+      const noteValue = closingNotes || currentShift.closingNotes || currentShift.varianceNote || null;
       const updatedShift: Shift = {
         ...currentShift,
         status: 'closed',
         closedAt: now,
+        cashSalesCents: metrics.cashSalesCents,
+        cardSalesCents: metrics.cardSalesCents,
+        totalSalesCents: metrics.totalSalesCents,
+        totalTaxCents: metrics.totalTaxCents,
+        totalDiscountCents: metrics.totalDiscountCents,
+        totalRefundsCents: metrics.totalRefundsCents,
+        cashRefundsCents: metrics.cashRefundsCents,
+        paidInCents: metrics.paidInCents,
+        paidOutCents: metrics.paidOutCents,
         expectedCashCents: expected,
         countedCashCents,
+        closingCountedCashCents: countedCashCents,
         varianceCents: variance,
-        varianceNote: closingNotes || currentShift.varianceNote,
+        varianceNote: noteValue,
+        closingNotes: noteValue,
       };
       setShiftsState((prev) => {
         const next = prev.map((s) => (s.id === currentShift.id ? updatedShift : s));
@@ -642,7 +667,7 @@ export function useStorage() {
       });
       refreshStorageBytes();
     },
-    [currentShift, refreshStorageBytes]
+    [currentShift, orders, refreshStorageBytes]
   );
 
   const addCashMovementFn = useCallback(
@@ -893,6 +918,28 @@ export function useStorage() {
     [refreshStorageBytes]
   );
 
+  const updateOrderLineNotesFn = useCallback(
+    (orderId: string, lineId: string, lineNote: string, dietaryTags: string[]) => {
+      const cleanNote = lineNote.trim();
+      const cleanTags = normalizeDietaryTags(dietaryTags);
+      setOrdersState((prev) => {
+        const next = prev.map((o) => {
+          if (o.id !== orderId) return o;
+          const nextLines = o.lines.map((l) =>
+            l.id === lineId
+              ? { ...l, lineNote: cleanNote, dietaryTags: cleanTags }
+              : l
+          );
+          return { ...o, lines: nextLines };
+        });
+        writeKey(STORAGE_KEYS.ORDERS, JSON.stringify(next));
+        return next;
+      });
+      refreshStorageBytes();
+    },
+    [refreshStorageBytes]
+  );
+
   const exportCSVFn = useCallback(
     (type: 'orders' | 'history' | 'payments' | 'shifts' | 'menu' | 'customers') => {
       if (type === 'orders') exportOrdersCSV(orders);
@@ -974,6 +1021,7 @@ export function useStorage() {
     applyStockChanges: applyStockChangesFn,
     bumpLines: bumpLinesFn,
     unbumpLines: unbumpLinesFn,
+    updateOrderLineNotes: updateOrderLineNotesFn,
     exportCSV: exportCSVFn,
     resetAllData: resetAllDataFn,
   };

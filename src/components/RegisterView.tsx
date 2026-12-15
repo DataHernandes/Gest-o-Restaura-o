@@ -42,6 +42,8 @@ import { DiscountSheet } from './discounts/DiscountSheet';
 import { ModifierDialog } from './ModifierDialog';
 import { VoidDialog } from './VoidDialog';
 import { PaymentDialog } from './PaymentDialog';
+import { BillSplitModal } from './BillSplitModal';
+import { AppliedSplitSlice } from '../lib/billSplit';
 import {
   BadgePercent,
   Check,
@@ -53,6 +55,7 @@ import {
   Rows3,
   Search,
   Send,
+  Split,
   Timer,
   User,
   Users as GuestsIcon,
@@ -112,6 +115,8 @@ export function RegisterView({
   const [editingLine, setEditingLine] = useState<OrderLine | null>(null);
   const [voidingLine, setVoidingLine] = useState<OrderLine | null>(null);
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
+  const [isBillSplitOpen, setIsBillSplitOpen] = useState(false);
+  const [pendingSplitSlices, setPendingSplitSlices] = useState<AppliedSplitSlice[] | null>(null);
   const [isCustomerPickerOpen, setIsCustomerPickerOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
   const [isDiscountSheetOpen, setIsDiscountSheetOpen] = useState(false);
@@ -1314,14 +1319,26 @@ export function RegisterView({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsDiscountSheetOpen(true)}
-            className="w-full h-11 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center justify-center gap-2"
-          >
-            <BadgePercent className="w-3.5 h-3.5 text-[#3D580B]" />
-            <span>Discounts & coupons</span>
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setIsDiscountSheetOpen(true)}
+              className="h-11 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center justify-center gap-1.5"
+            >
+              <BadgePercent className="w-3.5 h-3.5 text-[#3D580B] shrink-0" />
+              <span className="truncate">{t('register.discountsAndCoupons')}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={activeLines.length === 0 || remainingBalanceCents === 0}
+              onClick={() => setIsBillSplitOpen(true)}
+              className="h-11 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center justify-center gap-1.5 disabled:opacity-45"
+            >
+              <Split className="w-3.5 h-3.5 text-[#3D580B] shrink-0" />
+              <span className="truncate">{t('register.splitBill')}</span>
+            </button>
+          </div>
 
           <OrderTotals order={currentOrder} settings={settings} showPaymentRows />
 
@@ -1333,7 +1350,7 @@ export function RegisterView({
               className="h-11 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[#282824] text-[13px] font-semibold hover:bg-[#ecebe6] flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
               <PauseCircle className="w-4 h-4 text-[#63635D]" />
-              Hold draft
+              {t('register.holdDraft')}
             </button>
 
             <button
@@ -1343,7 +1360,7 @@ export function RegisterView({
               className="h-12 rounded-md bg-[#282824] text-white text-[13px] font-semibold hover:bg-black flex items-center justify-center gap-1.5 disabled:opacity-40"
             >
               <Send className="w-4 h-4" />
-              {unsentCount > 0 ? `Send order (${unsentCount})` : 'Order sent'}
+              {unsentCount > 0 ? t('register.sendOrderCount', { count: unsentCount }) : t('register.orderSent')}
             </button>
           </div>
 
@@ -1355,7 +1372,7 @@ export function RegisterView({
                 className="h-[48px] px-4 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[14px] font-semibold hover:bg-[#F7F6F3] flex items-center justify-center gap-1.5"
               >
                 <Printer className="w-4 h-4" />
-                Receipt
+                {t('register.receipt')}
               </button>
               <button
                 type="button"
@@ -1363,17 +1380,20 @@ export function RegisterView({
                 className="flex-1 h-[48px] rounded-md bg-[#256044] text-white text-[15px] font-semibold hover:bg-[#1f5039] flex items-center justify-center gap-2"
               >
                 <CheckCircle className="w-5 h-5" />
-                Close order & Clear
+                {t('register.closeOrderClear')}
               </button>
             </div>
           ) : (
             <button
               type="button"
-              onClick={() => setIsPaymentOpen(true)}
+              onClick={() => {
+                setPendingSplitSlices(null);
+                setIsPaymentOpen(true);
+              }}
               disabled={activeLines.length === 0}
               className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              <span>Take payment</span>
+              <span>{t('register.takePayment')}</span>
               <span className="tabular-nums font-bold">
                 ({formatCents(remainingBalanceCents)})
               </span>
@@ -1414,9 +1434,27 @@ export function RegisterView({
         currentShift={currentShift}
         activeOperator={activeOperator}
         settings={settings}
-        onClose={() => setIsPaymentOpen(false)}
+        menuItemsMap={menuItemsMap}
+        initialSplitSlices={pendingSplitSlices}
+        onClose={() => {
+          setIsPaymentOpen(false);
+          setPendingSplitSlices(null);
+        }}
         onRecordPayment={handleRecordPayment}
         onOpenReceipt={onOpenReceipt}
+      />
+
+      <BillSplitModal
+        open={isBillSplitOpen}
+        order={currentOrder}
+        menuItemsMap={menuItemsMap}
+        submitLabel={t('billSplit.proceedToPayment')}
+        onClose={() => setIsBillSplitOpen(false)}
+        onApplySplit={(slices) => {
+          setPendingSplitSlices(slices);
+          setIsBillSplitOpen(false);
+          setIsPaymentOpen(true);
+        }}
       />
 
       <DiscountSheet

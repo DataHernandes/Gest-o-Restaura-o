@@ -7,9 +7,10 @@ import {
   formatMonthDay,
   formatWeekdayFull,
   formatWeekdayShort,
+  getZonedDateParts,
   parseHHMM,
 } from './time';
-import { formatCents } from './totals';
+import { formatCents, formatDollarsWhole } from './totals';
 
 export function formatDaysShort(days: number[], lang: Language = 'en'): string {
   if (days.length === 0 || days.length === 7) return t(lang, 'time.everyDay');
@@ -32,8 +33,9 @@ function formatDaysFull(days: number[], lang: Language = 'en'): string {
 }
 
 export function activeScheduledRules(rules: DiscountRule[], now: Date): DiscountRule[] {
-  const day = now.getDay();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const zoned = getZonedDateParts(now);
+  const day = zoned.weekday;
+  const nowMin = zoned.hour * 60 + zoned.minute;
 
   return rules.filter((r) => {
     if (!r.active || r.trigger !== 'scheduled') return false;
@@ -83,8 +85,8 @@ export function scheduledRuleLabel(rule: DiscountRule, lang: Language = 'en'): s
   if (rule.id === 'hh-drinks') return `${hh} ${rule.value}%`;
   if (rule.id === 'hh-bites') {
     if (rule.kind === 'amount') {
-      const dollars = Math.round(rule.value / 100);
-      return lang === 'en' ? `Happy hour $${dollars} off` : `${hh} -$${dollars}`;
+      const amtStr = rule.value % 100 === 0 ? formatDollarsWhole(rule.value) : formatCents(rule.value);
+      return lang === 'en' ? `Happy hour ${amtStr} off` : `${hh} -${amtStr}`;
     }
     return `${hh} ${rule.value}%`;
   }
@@ -96,8 +98,9 @@ export function scheduledRuleLabel(rule: DiscountRule, lang: Language = 'en'): s
 
 export function scheduledRuleBadgeText(rule: DiscountRule): string {
   if (rule.kind === 'percent') return `−${rule.value}%`;
-  const dollars = rule.value / 100;
-  return Number.isInteger(dollars) ? `−$${dollars}` : `−${formatCents(rule.value)}`;
+  return rule.value % 100 === 0
+    ? `−${formatDollarsWhole(rule.value)}`
+    : `−${formatCents(rule.value)}`;
 }
 
 export function nextHappyHour(
@@ -110,9 +113,10 @@ export function nextHappyHour(
   );
   if (scheduled.length === 0) return null;
 
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const zoned = getZonedDateParts(now);
+  const nowMin = zoned.hour * 60 + zoned.minute;
   for (let offset = 0; offset < 7; offset++) {
-    const day = (now.getDay() + offset) % 7;
+    const day = (zoned.weekday + offset) % 7;
     const candidates = scheduled
       .filter((r) => r.days.length === 0 || r.days.includes(day))
       .filter((r) => offset > 0 || parseHHMM(r.startTime!) > nowMin)
@@ -160,7 +164,8 @@ export function validateCoupon(
     };
   }
 
-  if (rule.days.length > 0 && !rule.days.includes(now.getDay())) {
+  const zonedWeekday = getZonedDateParts(now).weekday;
+  if (rule.days.length > 0 && !rule.days.includes(zonedWeekday)) {
     return {
       ok: false,
       error: t(lang, 'couponErr.wrongDays', {

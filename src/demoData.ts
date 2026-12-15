@@ -82,8 +82,8 @@ export const initialSettings: RestaurantSettings = {
   address: '142 Elm Street, Maplewood',
   phone: '(555) 234-8901',
   receiptFooter: 'Thank you for dining with us! Please visit again soon.',
-  timezone: 'America/New_York (EST)',
-  currency: '$',
+  timezone: 'America/New_York',
+  currency: 'USD',
   taxRatePercent: 8.25,
   serviceChargeEnabled: false,
   serviceChargePercent: 10,
@@ -91,6 +91,9 @@ export const initialSettings: RestaurantSettings = {
   nextReceiptNumber: 1650,
   kdsWarnMinutes: 8,
   kdsLateMinutes: 15,
+  kdsChimeEnabled: true,
+  kdsChimeTone: 'double',
+  kdsChimeVolume: 80,
   registerTileStyle: 'photo',
   compReasons: [
     'Kitchen error',
@@ -1247,7 +1250,8 @@ export function buildSeed(now: Date): {
     sentAgoMin: number | null,
     bumpedAgoMin: number | null,
     mods: OrderLineModifier[] = [],
-    note = ''
+    note = '',
+    dietaryTags: string[] = []
   ): OrderLine => {
     const item = menuMap.get(itemId)!;
     const delta = mods.reduce((s, m) => s + m.priceDeltaCents, 0);
@@ -1273,6 +1277,7 @@ export function buildSeed(now: Date): {
       voidReason: null,
       voidedAt: null,
       lineNote: note,
+      dietaryTags,
       lineDiscountType: 'none',
       lineDiscountKind: null,
       lineDiscountValue: 0,
@@ -1377,7 +1382,7 @@ export function buildSeed(now: Date): {
     serviceStatus: 'sent',
     prepNote: 'Gluten sensitivity: clean tongs for the burrata',
     lines: [
-      makeLiveLine('item-2', 1, 4, null, [], 'Balsamic on the side please'),
+      makeLiveLine('item-2', 1, 4, null, [], 'Balsamic on the side please', ['vegetarian', 'on_the_side']),
       makeLiveLine('item-7', 1, 4, null),
       makeLiveLine('item-24', 1, 4, null),
     ],
@@ -1413,7 +1418,7 @@ export function buildSeed(now: Date): {
       makeLiveLine('item-5', 1, 11, 5, [modOption('mod-dressing', 'opt-caesar')]),
       makeLiveLine('item-6', 1, 11, 5),
       makeLiveLine('item-9', 1, 11, null),
-      makeLiveLine('item-12', 1, 11, null),
+      makeLiveLine('item-12', 1, 11, null, [], '', ['vegetarian', 'gluten_free']),
       makeLiveLine('item-23', 3, 11, 5),
     ],
   });
@@ -1468,7 +1473,7 @@ export function buildSeed(now: Date): {
     serviceStatus: 'sent',
     lines: [
       makeLiveLine('item-1', 1, 1, null),
-      makeLiveLine('item-12', 1, null, null),
+      makeLiveLine('item-12', 1, null, null, [], '', ['gluten_free']),
       makeLiveLine('item-25', 2, null, null),
     ],
   });
