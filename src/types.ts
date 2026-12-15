@@ -127,7 +127,7 @@ export interface RestaurantTable {
   number: number;
   area: TableArea;
   capacity: number;
-  shape: 'round' | 'square' | 'booth';
+  shape: TableShape;
   status: TableStatus;
   currentOrderId: string | null;
   currentGuestCount?: number | null;
