@@ -34,6 +34,8 @@ export type PaymentStatus =
 
 export type TableStatus = 'available' | 'seated' | 'needs_cleaning';
 
+export type TableShape = 'round' | 'square' | 'booth';
+
 export type TableArea = 'Dining room' | 'Patio';
 
 export type Station = 'grill' | 'fry' | 'cold' | 'bar' | 'pastry';
@@ -125,7 +127,7 @@ export interface RestaurantTable {
   number: number;
   area: TableArea;
   capacity: number;
-  shape: 'round' | 'square' | 'booth';
+  shape: TableShape;
   status: TableStatus;
   currentOrderId: string | null;
   currentGuestCount?: number | null;

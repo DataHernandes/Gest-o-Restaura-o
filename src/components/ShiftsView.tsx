@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Shift, Operator, Order, CashMovement } from '../types';
 import { formatCents, formatDateTime, formatTime } from '../storage';
+import { calculateShiftReconciliation } from '../lib/shifts';
 import { 
   Clock, 
   DollarSign, 
@@ -21,8 +22,9 @@ interface ShiftsViewProps {
   currentShift: Shift | undefined;
   activeOperator: Operator;
   orders: Order[];
+  orderHistory: Order[];
   onOpenShift: (openingFloatCents: number, notes: string) => void;
-  onCloseShift: (countedCashCents: number, closingNotes: string) => void;
+  onCloseShift: (countedCashCents: number, closingNotes: string) => boolean;
   onAddCashMovement: (type: 'paid_in' | 'paid_out', amountCents: number, reason: string) => void;
   onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
 }
@@ -32,6 +34,7 @@ export function ShiftsView({
   currentShift,
   activeOperator,
   orders,
+  orderHistory,
   onOpenShift,
   onCloseShift,
   onAddCashMovement,
@@ -55,54 +58,13 @@ export function ShiftsView({
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
 
   // Real-time calculations for active shift
-  const shiftMetrics = useMemo(() => {
-    if (!currentShift || currentShift.status !== 'open') return null;
-
-    // Shift orders
-    const shiftOrders = orders.filter((o) => o.shiftId === currentShift.id);
-
-    let cashSalesCents = 0;
-    let cardSalesCents = 0;
-    let totalDiscountCents = 0;
-    let totalTaxCents = 0;
-    let totalRefundsCents = 0;
-
-    for (const ord of shiftOrders) {
-      totalDiscountCents += ord.discountCents;
-      totalTaxCents += ord.taxCents;
-      totalRefundsCents += ord.refundedAmountCents;
-
-      for (const p of ord.payments) {
-        if (p.method === 'cash') cashSalesCents += p.amountCents;
-        else cardSalesCents += p.amountCents;
-      }
-    }
-
-    // Cash movements
-    let paidInCents = 0;
-    let paidOutCents = 0;
-    const movementsList = currentShift.cashMovements || currentShift.movements || [];
-    for (const m of movementsList) {
-      if (m.type === 'paid_in') paidInCents += m.amountCents;
-      else paidOutCents += m.amountCents;
-    }
-
-    const expectedDrawerCashCents =
-      currentShift.openingFloatCents + cashSalesCents + paidInCents - paidOutCents;
-
-    return {
-      orderCount: shiftOrders.length,
-      cashSalesCents,
-      cardSalesCents,
-      totalSalesCents: cashSalesCents + cardSalesCents,
-      totalDiscountCents,
-      totalTaxCents,
-      totalRefundsCents,
-      paidInCents,
-      paidOutCents,
-      expectedDrawerCashCents,
-    };
-  }, [currentShift, orders]);
+  const shiftMetrics = useMemo(
+    () =>
+      currentShift && currentShift.status === 'open'
+        ? calculateShiftReconciliation(currentShift, orders, orderHistory)
+        : null,
+    [currentShift, orders, orderHistory]
+  );
 
   // Handle Open Shift
   const handleConfirmOpenShift = () => {
@@ -119,8 +81,8 @@ export function ShiftsView({
   // Handle Close Shift
   const handleConfirmCloseShift = () => {
     if (!currentShift || !shiftMetrics) return;
-    const parsedCounted = Math.round(parseFloat(countedCashDollars || '0') * 100);
-    if (isNaN(parsedCounted) || parsedCounted < 0) {
+    const parsedCounted = Math.round(Number(countedCashDollars) * 100);
+    if (!countedCashDollars.trim() || !Number.isFinite(parsedCounted) || parsedCounted < 0) {
       onShowToast('Enter valid counted cash amount', 'error');
       return;
     }
@@ -131,7 +93,11 @@ export function ShiftsView({
       return;
     }
 
-    onCloseShift(parsedCounted, closingNotes.trim());
+    const saved = onCloseShift(parsedCounted, closingNotes.trim());
+    if (!saved) {
+      onShowToast('Shift could not be saved. The shift remains open. Please retry.', 'error');
+      return;
+    }
     setIsCloseShiftModalOpen(false);
     onShowToast('Shift closed and reconciled', 'success');
   };
@@ -796,20 +762,24 @@ export function ShiftsView({
                 <span className="text-[#63635D]">Refunds Issued:</span>
                 <span className="tabular-nums text-[#AD3030]">-{formatCents(selectedShift.totalRefundsCents || 0)}</span>
               </div>
-              {(selectedShift.closingCountedCashCents ?? selectedShift.countedCashCents) !== null && (
-                <>
-                  <div className="flex justify-between pt-2 border-t border-[#DEDFD8]">
-                    <span className="text-[#63635D]">Counted Cash:</span>
-                    <span className="tabular-nums font-bold">{formatCents(selectedShift.closingCountedCashCents)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#63635D]">Variance:</span>
-                    <span className="tabular-nums font-bold">
-                      {formatCents(selectedShift.varianceCents || 0)}
-                    </span>
-                  </div>
-                </>
-              )}
+              {(() => {
+                const countedCash =
+                  selectedShift.closingCountedCashCents ?? selectedShift.countedCashCents;
+                return countedCash !== null && countedCash !== undefined && Number.isFinite(countedCash) ? (
+                  <>
+                    <div className="flex justify-between pt-2 border-t border-[#DEDFD8]">
+                      <span className="text-[#63635D]">Counted Cash:</span>
+                      <span className="tabular-nums font-bold">{formatCents(countedCash)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#63635D]">Variance:</span>
+                      <span className="tabular-nums font-bold">
+                        {formatCents(selectedShift.varianceCents || 0)}
+                      </span>
+                    </div>
+                  </>
+                ) : null;
+              })()}
               {selectedShift.closingNotes && (
                 <div className="pt-2 border-t border-[#DEDFD8] text-[12px] text-[#63635D]">
                   <strong>Closing Notes:</strong> {selectedShift.closingNotes}

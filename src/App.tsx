@@ -638,6 +638,7 @@ export function App() {
               currentShift={currentShift}
               activeOperator={activeOperator}
               orders={orders}
+              orderHistory={orderHistory}
               onOpenShift={(float, notes) => openShift(float, notes)}
               onCloseShift={(counted, notes) => closeShift(counted, notes)}
               onAddCashMovement={(type, amount, reason) =>

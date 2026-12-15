@@ -91,20 +91,23 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
 
           {/* Items */}
           <div className="flex flex-col gap-2.5 border-b border-dashed border-[#DEDFD8] pb-4">
-            {order.lines.filter(l => !l.voided).map((line) => (
-              <div key={line.id} className="flex flex-col gap-0.5">
+            {order.lines.filter(l => !l.voided).map((line) => {
+              return (
+                <div key={line.id} className="flex flex-col gap-0.5">
                 <div className="flex justify-between items-start">
                   <span className="font-semibold">{line.quantity}x {line.nameSnapshot}</span>
                   <span className="tabular-nums">{formatCents(line.lineTotalCents)}</span>
                 </div>
-                {line.selectedModifiers.map((mod, idx) => (
-                  <div key={idx} className="flex justify-between text-[11px] text-[#63635D] pl-4">
+                {line.selectedModifiers.map((mod, idx) => {
+                  return (
+                    <div key={idx} className="flex justify-between text-[11px] text-[#63635D] pl-4">
                     <span>+ {mod.optionName}</span>
                     {mod.priceDeltaCents > 0 && (
                       <span className="tabular-nums">+{formatCents(mod.priceDeltaCents * line.quantity)}</span>
                     )}
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
                 {line.lineNote && (
                   <p className="text-[11px] text-[#63635D] italic pl-4">"{line.lineNote}"</p>
                 )}
@@ -118,8 +121,9 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
                     <span className="tabular-nums">−{formatCents(line.lineDiscountCents)}</span>
                   </div>
                 )}
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
 
           {/* Financial Totals */}
@@ -129,24 +133,26 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
 
           {/* Payments & Refunds */}
           <div className="flex flex-col gap-1 text-[12px] border-b border-dashed border-[#DEDFD8] pb-3">
-            {order.payments.map((payment) => (
-              <div key={payment.id} className="space-y-0.5">
-                <div className="flex justify-between">
-                  <span>
-                    {t('receipt.paidBy', {
-                      method: translatePaymentMethod(language, payment.method),
-                    })}
-                  </span>
-                  <span className="tabular-nums font-semibold">{formatCents(payment.amountCents)}</span>
-                </div>
-                {payment.tipCents && payment.tipCents > 0 ? (
-                  <div className="flex justify-between text-[11px] text-[#63635D] pl-3">
-                    <span>{t('common.tip')}:</span>
-                    <span className="tabular-nums">{formatCents(payment.tipCents)}</span>
+            {order.payments.map((payment) => {
+              return (
+                <div key={payment.id} className="space-y-0.5">
+                  <div className="flex justify-between">
+                    <span>
+                      {t('receipt.paidBy', {
+                        method: translatePaymentMethod(language, payment.method),
+                      })}
+                    </span>
+                    <span className="tabular-nums font-semibold">{formatCents(payment.amountCents)}</span>
                   </div>
-                ) : null}
-              </div>
-            ))}
+                  {payment.tipCents && payment.tipCents > 0 ? (
+                    <div className="flex justify-between text-[11px] text-[#63635D] pl-3">
+                      <span>{t('common.tip')}:</span>
+                      <span className="tabular-nums">{formatCents(payment.tipCents)}</span>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
 
             {order.payments.some(p => p.tenderedCents) && (
               <div className="flex justify-between text-[#63635D] text-[11px]">
@@ -166,16 +172,18 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
               </div>
             )}
 
-            {order.refunds.map((refund) => (
-              <div key={refund.id} className="flex justify-between text-[#AD3030]">
+            {order.refunds.map((refund) => {
+              return (
+                <div key={refund.id} className="flex justify-between text-[#AD3030]">
                 <span>
                   {t('receipt.refundLine', {
                     method: refund.method === 'cash' ? t('common.cash') : t('common.card'),
                   })}
                 </span>
                 <span className="tabular-nums">-{formatCents(refund.amountCents)}</span>
-              </div>
-            ))}
+                </div>
+              );
+            })}
 
             <div className="flex justify-between font-bold pt-1">
               <span>{t('receipt.remainingBalanceLine')}</span>

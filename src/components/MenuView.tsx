@@ -188,7 +188,7 @@ export function MenuView({
     }
     const parsedCents = Math.round(parseFloat(formPriceDollars || '0') * 100);
     if (isNaN(parsedCents) || parsedCents < 0) {
-      onShowToast(t('menu.errInvalidPrice'), 'error');
+      onShowToast(t('menu.errValidPrice'), 'error');
       return;
     }
 

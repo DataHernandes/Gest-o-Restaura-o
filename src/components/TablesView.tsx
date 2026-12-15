@@ -130,7 +130,11 @@ export function TablesView({
   const handleConfirmTransfer = () => {
     if (!transferringTable || targetTableNumber === null) return;
     const target = tables.find((t) => t.number === targetTableNumber);
-    if (!target) return;
+    if (!target || target.status !== 'available') {
+      onShowToast('The selected table is no longer available. Choose another table.', 'error');
+      setTransferringTable(null);
+      return;
+    }
 
     const sourceOrder = tableOrderMap.get(transferringTable.number);
     const now = new Date().toISOString();

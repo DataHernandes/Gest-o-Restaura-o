@@ -87,11 +87,6 @@ export function ManagerPinDialog({
   });
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Back'];
-  const managerHints = operators
-    .filter((op) => op.active && op.role === 'manager')
-    .map((op) => `${op.name.split(' ')[0]} ${op.pin}`)
-    .join(', ');
-
   return (
     <Modal
       open={open}
@@ -189,11 +184,6 @@ export function ManagerPinDialog({
           })}
         </div>
 
-        {managerHints && (
-          <p className="mt-4 text-center text-[12px] text-[#63635D]">
-            {t('pinDialog.demoHints', { hints: managerHints })}
-          </p>
-        )}
       </div>
     </Modal>
   );

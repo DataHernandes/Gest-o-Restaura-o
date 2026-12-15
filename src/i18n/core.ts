@@ -151,7 +151,6 @@ export function translateTableStatus(lang: Language, status: TableStatus): strin
     available: 'tableStatus.available',
     seated: 'tableStatus.seated',
     needs_cleaning: 'tableStatus.needs_cleaning',
-    reserved: 'tableStatus.reserved',
   };
   return t(lang, map[status]);
 }

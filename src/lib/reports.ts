@@ -119,7 +119,7 @@ export function computePeriodReport(
   let daysCount = 0;
   const dayKeys: string[] = [];
   let cursor = fromKey;
-  while (cursor <= toKey && daysCount < 60) {
+  while (cursor <= toKey) {
     dayKeys.push(cursor);
     daysCount++;
     cursor = addDaysKey(cursor, 1);

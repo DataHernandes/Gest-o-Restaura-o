@@ -76,8 +76,13 @@ export function SettingsView({
     const parsedWarn = parseInt(kdsWarnMinutes, 10);
     const parsedLate = parseInt(kdsLateMinutes, 10);
 
-    if (isNaN(parsedTax) || parsedTax < 0) {
+    if (!Number.isFinite(parsedTax) || parsedTax < 0 || parsedTax > 100) {
       onShowToast(t('settings.errTax'), 'error');
+      return;
+    }
+
+    if (!Number.isFinite(parsedSC) || parsedSC < 0 || parsedSC > 100) {
+      onShowToast('Service charge must be between 0 and 100%.', 'error');
       return;
     }
 
@@ -95,7 +100,7 @@ export function SettingsView({
       phone: phone.trim(),
       taxRatePercent: parsedTax,
       serviceChargeEnabled,
-      serviceChargePercent: isNaN(parsedSC) ? 0 : parsedSC,
+      serviceChargePercent: parsedSC,
       receiptHeader: receiptHeader.trim(),
       receiptFooter: receiptFooter.trim(),
       receiptTaxId: receiptTaxId.trim(),
@@ -114,12 +119,12 @@ export function SettingsView({
       setEditingOp(op);
       setOpName(op.name);
       setOpRole(op.role || 'server');
-      setOpPin(op.pin || '1234');
+      setOpPin(op.pin || '');
     } else {
       setEditingOp(null);
       setOpName('');
       setOpRole('server');
-      setOpPin('1234');
+      setOpPin('');
     }
     setPinError('');
     setShowPin(false);
@@ -672,7 +677,7 @@ export function SettingsView({
                       setOpPin(e.target.value.replace(/\D/g, '').slice(0, 4));
                       setPinError('');
                     }}
-                    placeholder="1234"
+                    placeholder="••••"
                     className="h-[44px] px-3 flex-1 rounded border border-[#DEDFD8] text-[14px] tabular-nums"
                   />
                   <button
