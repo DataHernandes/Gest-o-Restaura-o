@@ -174,7 +174,7 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
 
             {order.refunds.map((refund) => {
               return (
-                <div key={refund.id} className="flex justify-between text-[#AD3030">
+                <div key={refund.id} className="flex justify-between text-[#AD3030]">
                 <span>
                   {t('receipt.refundLine', {
                     method: refund.method === 'cash' ? t('common.cash') : t('common.card'),
