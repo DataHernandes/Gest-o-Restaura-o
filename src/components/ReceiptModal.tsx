@@ -129,24 +129,26 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
 
           {/* Payments & Refunds */}
           <div className="flex flex-col gap-1 text-[12px] border-b border-dashed border-[#DEDFD8] pb-3">
-            {order.payments.map((payment) => (
-              <div key={payment.id} className="space-y-0.5">
-                <div className="flex justify-between">
-                  <span>
-                    {t('receipt.paidBy', {
-                      method: translatePaymentMethod(language, payment.method),
-                    })}
-                  </span>
-                  <span className="tabular-nums font-semibold">{formatCents(payment.amountCents)}</span>
-                </div>
-                {payment.tipCents && payment.tipCents > 0 ? (
-                  <div className="flex justify-between text-[11px] text-[#63635D] pl-3">
-                    <span>{t('common.tip')}:</span>
-                    <span className="tabular-nums">{formatCents(payment.tipCents)}</span>
+            {order.payments.map((payment) => {
+              return (
+                <div key={payment.id} className="space-y-0.5">
+                  <div className="flex justify-between">
+                    <span>
+                      {t('receipt.paidBy', {
+                        method: translatePaymentMethod(language, payment.method),
+                      })}
+                    </span>
+                    <span className="tabular-nums font-semibold">{formatCents(payment.amountCents)}</span>
                   </div>
-                ) : null}
-              </div>
-            ))}
+                  {payment.tipCents && payment.tipCents > 0 ? (
+                    <div className="flex justify-between text-[11px] text-[#63635D] pl-3">
+                      <span>{t('common.tip')}:</span>
+                      <span className="tabular-nums">{formatCents(payment.tipCents)}</span>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
 
             {order.payments.some(p => p.tenderedCents) && (
               <div className="flex justify-between text-[#63635D] text-[11px]">
